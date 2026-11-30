@@ -229,7 +229,14 @@ function Detail({ id, onClose, onChanged }) {
   );
 }
 
-export default function Research() {
+// "Research" is off for everyone unless a role allows it (research.view); administrators always see it
+export default function ResearchPage() {
+  const { can } = useApp();
+  if (!can('research.view')) return <div className="content"><Empty title="No access">The Research page is not switched on for you. An administrator can allow it in Administration → Roles ("Open the Research page").</Empty></div>;
+  return <ResearchInner />;
+}
+
+function ResearchInner() {
   const { activeUsers } = useApp();
   const [sp, setSp] = useSearchParams();
   const [adding, setAdding] = useState(false);

@@ -1170,8 +1170,16 @@ test('Research: add a requirement with files, people and notes; who may change i
   const bad = new FormData(); bad.append('kind', 'reference'); bad.append('files', new Blob(['MZ']), 'tool.exe');
   assert.equal((await admin.post(`/research/${id}/files`, bad)).status, 400);
   const someone = client();
-  await admin.post('/admin/users', { name: 'Riya Research', email: 'riya@office.local', password: 'password1' });
+  const riya = (await admin.post('/admin/users', { name: 'Riya Research', email: 'riya@office.local', password: 'password1' })).data.id;
   assert.equal((await someone.post('/auth/login', { email: 'riya@office.local', password: 'password1' })).status, 200);
+  // the Research page is off unless a role allows it
+  assert.equal((await someone.get('/research')).status, 403);
+  assert.ok(!(await someone.get('/auth/me')).data.permissions.includes('research.view'));
+  const researcher = (await admin.post('/admin/roles', { name: 'Researcher', permissions: ['research.view'] })).data.id;
+  await admin.patch(`/admin/users/${riya}`, { role_ids: [researcher] });
+  const devRoles = (await admin.get('/admin/users')).data.find(x => x.id === ids.dev).role_ids;
+  await admin.patch(`/admin/users/${ids.dev}`, { role_ids: [...devRoles, researcher] });
+  assert.equal((await someone.get('/research')).status, 200);
   // the assignee was alerted; anyone can add a note; others cannot change it
   assert.ok((await dev.get('/notifications')).data.some(n => n.reason === 'research' && n.link === `/research?item=${id}`));
   assert.equal((await someone.post(`/research/${id}/notes`, { body: 'Looks useful' })).status, 201);
@@ -1226,4 +1234,44 @@ test('Research: several requestors and reviewers', async () => {
   assert.equal(d.reviewers.length, 2);
   assert.ok((await admin.get(`/research?reviewer_id=${me}`)).data.items.some(x => x.id === r.data.id));
   assert.ok(!(await admin.get('/research?requestor_id=none')).data.items.some(x => x.id === r.data.id));
+});
+
+test('pages: Teams and Research are off for everyone until a role allows them', async () => {
+  const cat = (await admin.get('/admin/permissions')).data;
+  assert.ok(cat.global.some(p => p.key === 'teams.view') && cat.global.some(p => p.key === 'research.view'));
+  const roles = (await admin.get('/admin/roles')).data;
+  assert.ok(roles.filter(r => r.name !== 'Researcher').every(r => !r.permissions.includes('teams.view') && !r.permissions.includes('research.view')), 'no role has them by default');
+  assert.ok((await admin.get('/auth/me')).data.permissions.includes('teams.view'), 'administrators have them');
+});
+
+test('sign-off: import a sheet, filter, tick, and who may change it', async () => {
+  const r = await admin.post('/signoff/import', { sheets: [{ project_id: ids.project, sheet: 'Proj-Sales (Done)', department: 'Sales', hod: 'Anuj', rows: [
+    { module: 'Quotes', subject: 'ok', reviewed_by: 'Chanchal', review_date: '2026-11-27', reviewer_status: 'ok' },
+    { module: 'PO', subject: 'Approval flow missing', reviewed_by: 'Chanchal, Ravi', review_date: '2026-11-20', reviewer_status: 'pending' },
+  ] }] });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.added, 2);
+  let d = (await admin.get('/signoff')).data;
+  assert.equal(d.rows.length, 2);
+  assert.equal(d.rows[0].hod, 'Anuj');
+  assert.deepEqual(d.reviewers, ['Chanchal', 'Ravi']);
+  assert.equal(d.tabs.find(t => t.id === ids.project).reviewer_ok, 1);
+  assert.equal((await admin.get('/signoff?reviewer=Ravi')).data.rows.length, 1);
+  assert.equal((await admin.get('/signoff?from=2026-11-25')).data.rows.length, 1);
+  assert.equal((await admin.get('/signoff?status=pending')).data.rows[0].module, 'PO');
+  const po = d.rows.find(x => x.module === 'PO');
+  assert.equal((await admin.patch(`/signoff/${po.id}`, { hod_status: 'ok', reviewer_status: 'ok' })).status, 200);
+  assert.equal((await admin.get('/signoff?status=done')).data.rows.length, 1);
+  assert.equal((await admin.patch(`/signoff/${po.id}`, { hod_status: 'maybe' })).status, 400);
+  // re-importing the same department replaces it
+  await admin.post('/signoff/import', { sheets: [{ project_id: ids.project, department: 'Sales', rows: [{ module: 'Only one' }] }] });
+  d = (await admin.get('/signoff')).data;
+  assert.deepEqual(d.rows.map(x => x.module), ['Only one']);
+  // an outsider sees nothing and cannot change anything
+  const outsider = client();
+  await admin.post('/admin/users', { name: 'Sam Signoff', email: 'sam@office.local', password: 'password1' });
+  assert.equal((await outsider.post('/auth/login', { email: 'sam@office.local', password: 'password1' })).status, 200);
+  assert.equal((await outsider.get('/signoff')).data.rows.length, 0);
+  assert.equal((await outsider.patch(`/signoff/${d.rows[0].id}`, { reviewer_status: 'ok' })).status, 403);
+  assert.equal((await outsider.post('/signoff/import', { sheets: [{ project_id: ids.project, rows: [] }] })).status, 403);
 });

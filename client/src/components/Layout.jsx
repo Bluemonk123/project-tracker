@@ -119,9 +119,8 @@ export default function Layout() {
           {me?.canSeeBoard !== false && <NavLink to="/project-board" className="nav-link" title="Project Board"><Icon name="briefcase" /><span className="nav-text">Project Board</span></NavLink>}
           {tasks && <NavLink to="/sprint-planning" className="nav-link" title="Sprint Board"><Icon name="flag" /><span className="nav-text">Sprint Board</span></NavLink>}
           {tasks && <NavLink to="/board" className="nav-link" title="Task Board"><Icon name="board" /><span className="nav-text">Task Board</span></NavLink>}
-          {tasks && <NavLink to="/work-packages" className={() => `nav-link${['/work-packages', '/meetings', '/time'].some(p => loc.pathname.startsWith(p)) ? ' active' : ''}`} title="All tasks, meetings and time"><Icon name="list" /><span className="nav-text">All tasks</span></NavLink>}
-          {(tasks || can('teams.manage')) && <NavLink to="/teams" className="nav-link" title="Teams"><Icon name="users" /><span className="nav-text">Teams</span></NavLink>}
-          <NavLink to="/research" className="nav-link" title="Research"><Icon name="research" /><span className="nav-text">Research</span></NavLink>
+          {can('teams.view') && <NavLink to="/teams" className="nav-link" title="Teams"><Icon name="users" /><span className="nav-text">Teams</span></NavLink>}
+          {can('research.view') && <NavLink to="/research" className="nav-link" title="Research"><Icon name="research" /><span className="nav-text">Research</span></NavLink>}
           {can('tickets.view') && <NavLink to="/ticket-board" className="nav-link" title="Ticket Board"><Icon name="ticket" /><span className="nav-text">Ticket Board</span></NavLink>}
           <NavLink to="/tickets-raised" className="nav-link" title="Tickets Raised"><Icon name="inbox" /><span className="nav-text">Tickets Raised</span></NavLink>
         </nav>

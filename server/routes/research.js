@@ -8,10 +8,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { get, all, run, tx, UPLOAD_DIR, maxUploadMb } from '../db.js';
-import { fail } from '../access.js';
+import { fail, can } from '../access.js';
 import { notify } from '../util.js';
 
 const r = Router();
+// the whole Research page (and its files) needs "Open the Research page"; administrators always have it
+r.use(['/research', '/research-files', '/research-notes'], (req, _res, next) => { if (!req.user?.is_admin && !can(req, 'research.view')) fail(403, 'You do not have access to the Research page.'); next(); });
 export const RESEARCH_STAGES = { new: 'New', design: 'In Design', develop: 'In Develop', testing: 'In Testing', closed: 'Closed', rejected: 'Rejected' };
 const KINDS = { solution: 'Solution', reference: 'Reference' };
 const FILE_TYPES = /\.(jpe?g|png|gif|webp|heic|heif|bmp|svg|pdf|zip|docx?|xlsx?|pptx?|csv|txt|md|eml|msg)$/i;

@@ -1,0 +1,204 @@
+// Sign-off: department-wise UAT sign-off, project by project (tabs). Each row: module, subject (what was found),
+// review date, reviewed by and HOD, each with a status: tick (ok) or question mark (pending). Filters: date range,
+// reviewer, status. The Excel sign-off sheets can be uploaded (one sheet per department; re-uploading replaces it).
+import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { api, qs } from '../api.js';
+import { useApp, useLoad } from '../context.jsx';
+import Icon from '../components/Icon.jsx';
+import { Loading, ErrorBox, Empty, Modal, Field, useAsync, confirmDialog } from '../components/ui.jsx';
+import { fmtDate } from '../lib/format.js';
+
+const isOk = (remark) => /^\s*ok\b/i.test(String(remark || ''));
+const iso = (v) => {
+  if (!v) return null;
+  if (v instanceof Date && !Number.isNaN(v)) return new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const m = String(v).match(/(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+};
+
+// One sheet → rows. The header row has "Module Name"; rows stop at "DEPARTMENT FINAL SIGN-OFF"; the HOD and final
+// comments come from the rows below it.
+function parseSheet(name, data) {
+  const head = data.findIndex(r => r.some(c => /module\s*name/i.test(String(c || ''))));
+  if (head < 0) return null;
+  const h = data[head].map(c => String(c || '').toLowerCase());
+  const col = (re) => h.findIndex(c => re.test(c));
+  const cMod = col(/module/); const cIss = col(/issue|remark|change/); const cChk = col(/functionality|checkpoint/); const cBy = col(/reviewed\s*by/); const cDate = col(/review\s*date/);
+  const rows = []; let hod = null; let final = null;
+  for (let i = head + 1; i < data.length; i++) {
+    const r = data[i]; const first = String(r[0] || '').trim();
+    if (/final sign-?off/i.test(first)) {
+      for (let j = i + 1; j < data.length; j++) {
+        const label = String(data[j][0] || '');
+        const value = data[j].slice(1).find(c => c != null && String(c).trim()) ?? null;
+        if (/hod|approver/i.test(label)) hod = value ? String(value).trim() : null;
+        if (/final comments/i.test(label)) final = value ? String(value).trim() : null;
+      }
+      break;
+    }
+    const module = String(r[cMod] || '').trim(); const remark = [r[cIss], r[cChk]].map(x => String(x || '').trim()).filter(Boolean).join(' · ');
+    if (!module && !remark) continue;
+    rows.push({ module: module || '—', subject: remark || null, reviewed_by: r[cBy] ? String(r[cBy]).trim() : null, review_date: iso(r[cDate]), reviewer_status: isOk(r[cIss]) ? 'ok' : 'pending' });
+  }
+  if (final) rows.push({ module: 'Final comments', subject: final, reviewed_by: rows.find(x => x.reviewed_by)?.reviewed_by || hod, review_date: rows.find(x => x.review_date)?.review_date || null, reviewer_status: 'pending' });
+  const clean = name.replace(/\(.*?\)/g, '').trim();
+  const [prefix, ...rest] = clean.split('-');
+  return { sheet: name.trim(), prefix: prefix.trim(), department: rest.join('-').trim() || clean, hod, rows: rows.map(x => ({ ...x, hod, hod_status: 'pending' })) };
+}
+
+function UploadModal({ onClose, onDone }) {
+  const { projects } = useApp();
+  const [sheets, setSheets] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, run] = useAsync();
+  const read = async (file) => {
+    setErr(null);
+    try {
+      const { default: readXlsxFile } = await import('read-excel-file/browser');
+      const all = await readXlsxFile(file);
+      const out = [];
+      for (const { sheet: n, data } of all) {
+        const parsed = parseSheet(n, data);
+        if (!parsed) continue;
+        const match = projects.find(p => p.name.toLowerCase().includes(parsed.prefix.toLowerCase()) || p.identifier.toLowerCase() === parsed.prefix.toLowerCase());
+        out.push({ ...parsed, project_id: match?.id || '', include: parsed.rows.length > 0 });
+      }
+      if (!out.length) throw new Error('No sign-off sheets found (each sheet needs a "Module Name" column).');
+      setSheets(out);
+    } catch (e) { setErr(e); }
+  };
+  const set = (i, k, v) => setSheets(s => s.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const go = async () => {
+    const chosen = sheets.filter(s => s.include);
+    if (chosen.some(s => !s.project_id)) { setErr(new Error('Choose a project for every ticked sheet.')); return; }
+    const r = await run(() => api.post('/signoff/import', { sheets: chosen }), null);
+    if (r) onDone(r.added);
+  };
+  return (
+    <Modal title="Upload sign-off sheet" wide onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button>{sheets && <button type="button" className="btn primary" disabled={busy} onClick={go}>{busy ? 'Importing…' : `Import ${sheets.filter(s => s.include).reduce((n, s) => n + s.rows.length, 0)} rows`}</button>}</>}>
+      <ErrorBox error={err} />
+      {!sheets ? (
+        <Field label="Excel file (.xlsx)" hint="One sheet per department, named like “Deshwal-Sales”. The part before the dash picks the project. Uploading a department again replaces its rows.">
+          <input type="file" accept=".xlsx" onChange={(e) => e.target.files[0] && read(e.target.files[0])} />
+        </Field>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th /><th>Sheet</th><th>Department</th><th>Project</th><th className="num">Rows</th><th className="num">OK</th><th>HOD</th></tr></thead>
+            <tbody>
+              {sheets.map((s, i) => (
+                <tr key={s.sheet}>
+                  <td><input type="checkbox" checked={s.include} onChange={(e) => set(i, 'include', e.target.checked)} aria-label={`Import ${s.sheet}`} /></td>
+                  <td className="small">{s.sheet}</td>
+                  <td><input type="text" value={s.department} onChange={(e) => set(i, 'department', e.target.value)} style={{ minWidth: 120 }} /></td>
+                  <td><select value={s.project_id} onChange={(e) => set(i, 'project_id', Number(e.target.value) || '')}><option value="">Choose…</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></td>
+                  <td className="num">{s.rows.length}</td>
+                  <td className="num">{s.rows.filter(r => r.reviewer_status === 'ok').length}</td>
+                  <td className="small">{s.hod || <span className="muted">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function Mark({ name, status, onToggle, label }) {
+  const ok = status === 'ok';
+  return (
+    <span className="so-person">
+      <span className="so-name">{name || <span className="muted">—</span>}</span>
+      <button type="button" className={`so-mark ${ok ? 'ok' : 'pending'}`} disabled={!onToggle} onClick={onToggle}
+        title={`${label}: ${ok ? 'OK (click to mark pending)' : 'Pending (click to mark OK)'}`} aria-label={`${label} ${ok ? 'OK' : 'pending'}`}>
+        {ok ? <Icon name="check" size={13} /> : '?'}
+      </button>
+    </span>
+  );
+}
+
+export default function SignOff() {
+  const [sp, setSp] = useSearchParams();
+  const f = { from: sp.get('from') || '', to: sp.get('to') || '', reviewer: sp.get('reviewer') || '', status: sp.get('status') || '' };
+  const setParam = (k, v) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
+  const { data, error, loading, reload } = useLoad(() => api.get('/signoff' + qs({ from: f.from || undefined, to: f.to || undefined, reviewer: f.reviewer || undefined, status: f.status || undefined })), [f.from, f.to, f.reviewer, f.status]);
+  const [uploading, setUploading] = useState(false);
+  const [, run] = useAsync();
+  const tab = Number(sp.get('project')) || data?.tabs[0]?.id || null;
+  const rows = useMemo(() => (data?.rows || []).filter(r => r.project_id === tab), [data, tab]);
+  const depts = [...new Set(rows.map(r => r.department))];
+  const toggle = async (r, k) => { if (await run(() => api.patch(`/signoff/${r.id}`, { [k]: r[k] === 'ok' ? 'pending' : 'ok' }), null)) reload(); };
+  const remove = async (r) => { if (await confirmDialog({ message: `Remove “${r.module}” from the sign-off?`, confirmLabel: 'Remove', danger: true }) && await run(() => api.del(`/signoff/${r.id}`), 'Removed')) reload(); };
+  const filtered = f.from || f.to || f.reviewer || f.status;
+  return (
+    <div className="content wide">
+      <div className="page-head row wrap" style={{ marginBottom: 12 }}>
+        <div>
+          <div className="small"><Link to="/project-board">Project Board</Link> /</div>
+          <h1 style={{ margin: 0 }}>Sign-off</h1>
+          <p className="small muted" style={{ margin: '4px 0 0' }}>Department-wise UAT sign-off by project: what each department checked, who reviewed it, and the HOD's approval.</p>
+        </div>
+        <span className="spacer" />
+        {data?.can_import && <button type="button" className="btn primary" onClick={() => setUploading(true)}><Icon name="upload" />Upload sign-off sheet</button>}
+      </div>
+      <div className="filterbar" role="group" aria-label="Filters">
+        <label className="row" style={{ gap: 6 }}><span className="small muted">From</span><input type="date" value={f.from} onChange={(e) => setParam('from', e.target.value)} /></label>
+        <label className="row" style={{ gap: 6 }}><span className="small muted">To</span><input type="date" value={f.to} min={f.from || undefined} onChange={(e) => setParam('to', e.target.value)} /></label>
+        <select value={f.reviewer} onChange={(e) => setParam('reviewer', e.target.value)} aria-label="Reviewer">
+          <option value="">All reviewers</option>{(data?.reviewers || []).map(n => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <select value={f.status} onChange={(e) => setParam('status', e.target.value)} aria-label="Status">
+          <option value="">Any status</option>
+          <option value="ok">Reviewer: OK</option><option value="pending">Reviewer: pending</option>
+          <option value="hod_ok">HOD: approved</option><option value="hod_pending">HOD: pending</option>
+          <option value="done">Fully signed off</option>
+        </select>
+        {filtered && <button type="button" className="btn sm ghost" onClick={() => setSp(tab ? { project: String(tab) } : {}, { replace: true })}>Reset</button>}
+      </div>
+      <ErrorBox error={error} />
+      {loading && !data ? <Loading /> : !data.tabs.length ? (
+        <Empty title="No sign-offs yet">{data.can_import ? 'Upload the department-wise sign-off sheet to start.' : 'Nothing has been uploaded for the projects you can see.'}</Empty>
+      ) : (
+        <>
+          <div className="tabs" role="tablist" style={{ marginBottom: 12 }}>
+            {data.tabs.map(t => (
+              <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={t.id === tab ? 'active' : ''} onClick={() => setParam('project', String(t.id))}>
+                <span className="proj-dot" style={{ background: t.color }} />{t.name} <span className="xs muted">{t.reviewer_ok}/{t.total} ok</span>
+              </button>
+            ))}
+          </div>
+          <section className="panel">
+            {!rows.length ? <Empty small title="Nothing matches">{filtered ? 'Change or reset the filters.' : 'No rows for this project.'}</Empty> : (
+              <div className="table-wrap">
+                <table className="table so-table">
+                  <thead><tr><th>Project</th><th>Module</th><th>Subject</th><th>Review date</th><th>Reviewed by</th><th>HOD</th><th aria-label="Actions" /></tr></thead>
+                  <tbody>
+                    {depts.map(d => [
+                      <tr key={`h-${d}`} className="so-group"><td colSpan={7}>{d} <span className="xs muted">{rows.filter(r => r.department === d && r.reviewer_status === 'ok').length}/{rows.filter(r => r.department === d).length} ok</span></td></tr>,
+                      ...rows.filter(r => r.department === d).map(r => (
+                        <tr key={r.id}>
+                          <td className="small">{r.project_name}<div className="xs muted">{r.department}</div></td>
+                          <td className="small"><b>{r.module}</b></td>
+                          <td className="small so-subject">{r.subject || <span className="muted">—</span>}</td>
+                          <td className="small nowrap">{r.review_date ? fmtDate(r.review_date, { year: true }) : <span className="muted">—</span>}</td>
+                          <td><Mark name={r.reviewed_by} status={r.reviewer_status} label="Reviewer" onToggle={r.can_edit ? () => toggle(r, 'reviewer_status') : null} /></td>
+                          <td><Mark name={r.hod} status={r.hod_status} label="HOD" onToggle={r.can_edit ? () => toggle(r, 'hod_status') : null} /></td>
+                          <td>{r.can_edit && <button type="button" className="icon-btn sm" aria-label={`Remove ${r.module}`} title="Remove" onClick={() => remove(r)}><Icon name="trash" size={14} /></button>}</td>
+                        </tr>
+                      )),
+                    ])}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <p className="xs muted"><Icon name="check" size={12} /> = OK, ? = pending. Click a mark to change it (people who can edit the project).</p>
+        </>
+      )}
+      {uploading && <UploadModal onClose={() => setUploading(false)} onDone={(n) => { setUploading(false); reload(); run(async () => {}, `${n} sign-off rows imported`); }} />}
+    </div>
+  );
+}

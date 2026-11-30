@@ -170,7 +170,14 @@ function UserProjects({ member, onClose }) {
   );
 }
 
-export default function Teams() {
+// "Teams" is off for everyone unless a role allows it (teams.view); administrators always see it
+export default function TeamsPage() {
+  const { can } = useApp();
+  if (!can('teams.view')) return <div className="content"><Empty title="No access">The Teams page is not switched on for you. An administrator can allow it in Administration → Roles ("Open the Teams page").</Empty></div>;
+  return <TeamsInner />;
+}
+
+function TeamsInner() {
   const { can } = useApp();
   const { data, error, loading, reload } = useLoad(() => api.get('/teams'), []);
   const { data: roles } = useLoad(() => api.get('/team-roles'), []);

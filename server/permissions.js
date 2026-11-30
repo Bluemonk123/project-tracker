@@ -9,6 +9,9 @@ export const GLOBAL_PERMISSIONS = [
   { key: 'teams.manage',     group: 'Administration', label: 'Manage teams' },
   { key: 'projects.create',  group: 'Projects',       label: 'Create projects' },
   { key: 'reports.view',     group: 'Reports',        label: 'View portfolio and workload reports' },
+  // pages that are off for everyone until a role allows them (administrators always see them)
+  { key: 'teams.view',       group: 'Pages',          label: 'Open the Teams page' },
+  { key: 'research.view',    group: 'Pages',          label: 'Open the Research page (and add requirements and notes)' },
   // Ticket Board (one for the whole company, so in global roles). Who can be ASSIGNED tickets: people with
   // "Work on tickets" who are also in the Support Team (Teams page). Administrators always have all of them.
   { key: 'tickets.view',     group: 'Ticket Board',   label: 'Enable Ticket Board: open it and see all tickets' },

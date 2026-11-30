@@ -311,6 +311,7 @@ export default function SprintPlanning() {
         </div>
         {me?.canUploadTasks !== false && <button type="button" className="btn sm" onClick={() => setModal({ upload: true })} title="Add many tasks at once from a CSV or Excel file"><Icon name="upload" />Upload tasks</button>}
         <a className="btn sm" href={exportUrl} title={filtered ? 'Download the tasks in this list that match the filters' : 'Download the tasks in this list'}><Icon name="download" />Export CSV</a>
+        <Link className="btn sm" to="/work-packages" title="Every task, in one list"><Icon name="list" />All Tasks</Link>
         {sl.data?.can_create && <button type="button" className="btn primary" onClick={() => setModal({ taskIds: selected })}><Icon name="plus" />New sprint{selected.length ? ` with ${selected.length} task${selected.length > 1 ? 's' : ''}` : ''}</button>}
       </div>
 

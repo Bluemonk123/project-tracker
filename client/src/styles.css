@@ -1568,3 +1568,13 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .figures-grad .figure:nth-child(8n+8) { --g1: #334155; --g2: #64748B; }
 .figures-grad .figure.danger { --g1: #B91C1C; --g2: #E11D48; }
 .ov-figures.figures-grad { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+/* Sign-off */
+.so-table .so-group td { background: var(--surface-2, #f4f6f9); font-weight: 700; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .04em; }
+.so-subject { max-width: 520px; white-space: pre-wrap; word-break: break-word; }
+.so-person { display: inline-flex; align-items: center; gap: 8px; }
+.so-name { font-size: var(--fs-sm); }
+.so-mark { width: 22px; height: 22px; border-radius: 50%; border: 0; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; cursor: pointer; }
+.so-mark:disabled { cursor: default; }
+.so-mark.ok { background: #33B014; color: #fff; }
+.so-mark.pending { background: #FDE9C8; color: #B45309; border: 1px solid #F3C27A; }
+.nowrap { white-space: nowrap; }

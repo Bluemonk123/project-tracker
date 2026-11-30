@@ -647,6 +647,15 @@ function migrate() {
     setSetting('migration_research_people_v1', '1');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_research_notes ON research_notes(item_id)');
+  // Sign-off: department-wise UAT sign-off rows per project
+  db.exec(`CREATE TABLE IF NOT EXISTS signoff_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    department TEXT NOT NULL DEFAULT 'General', module TEXT, subject TEXT, review_date TEXT, reviewed_by TEXT,
+    reviewer_status TEXT NOT NULL DEFAULT 'pending' CHECK (reviewer_status IN ('ok', 'pending')),
+    hod TEXT, hod_status TEXT NOT NULL DEFAULT 'pending' CHECK (hod_status IN ('ok', 'pending')),
+    sheet TEXT, position INTEGER NOT NULL DEFAULT 0, created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_signoff_project ON signoff_items(project_id, department)');
   // Role list order (leadership, planning, build, testing, kept roles, outside people) and plain descriptions
   if (!getSetting('migration_role_order_v1')) {
     tx(() => {

@@ -1,0 +1,95 @@
+// Sign-off: the department-wise UAT sign-off sheets, project by project. Each row is one module checked by a
+// department: what was found (subject), who reviewed it and when, and the HOD / authorised approver. The reviewer
+// and the HOD each have a status: ok (tick) or pending (question mark).
+// Everyone who can see a project sees its rows. Importing the Excel sheet and changing rows: administrators or
+// people who can edit the project ("Edit project details").
+import { Router } from 'express';
+import { get, all, run, tx } from '../db.js';
+import { fail, can, visibleProjectIds } from '../access.js';
+
+const r = Router();
+const STATUS = new Set(['ok', 'pending']);
+const canEdit = (req, pid) => !!req.user.is_admin || can(req, 'project.edit', pid);
+const day = (v) => (v == null || v === '' ? null : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : fail(400, 'Dates must look like 2026-11-27.'));
+const txt = (v, max) => (v == null ? null : String(v).trim().slice(0, max) || null);
+
+r.get('/signoff', (req, res) => {
+  const visible = visibleProjectIds(req, 'project.view');
+  const q = req.query;
+  const where = [`s.project_id IN (${visible.length ? visible.join(',') : 'NULL'})`]; const params = [];
+  if (q.from) { where.push('s.review_date >= ?'); params.push(day(q.from)); }
+  if (q.to) { where.push('s.review_date <= ?'); params.push(day(q.to)); }
+  if (q.reviewer) { where.push("(',' || lower(replace(COALESCE(s.reviewed_by, ''), ', ', ',')) || ',') LIKE ?"); params.push(`%,${String(q.reviewer).toLowerCase()},%`); }
+  if (q.status === 'ok' || q.status === 'pending') { where.push('s.reviewer_status = ?'); params.push(q.status); }
+  if (q.status === 'hod_ok' || q.status === 'hod_pending') { where.push('s.hod_status = ?'); params.push(q.status.slice(4)); }
+  if (q.status === 'done') where.push("s.reviewer_status = 'ok' AND s.hod_status = 'ok'");
+  const rows = all(`SELECT s.*, p.name AS project_name, p.identifier AS project_identifier, p.color AS project_color FROM signoff_items s
+                    JOIN projects p ON p.id = s.project_id WHERE ${where.join(' AND ')} ORDER BY p.name COLLATE NOCASE, s.department, s.position, s.id`, ...params)
+    .map(x => ({ ...x, can_edit: canEdit(req, x.project_id) }));
+  // tabs: every project that has rows (whatever the filters), with its count
+  const tabs = all(`SELECT p.id, p.name, p.identifier, p.color, COUNT(s.id) AS total, SUM(s.reviewer_status = 'ok') AS reviewer_ok, SUM(s.hod_status = 'ok') AS hod_ok
+                    FROM signoff_items s JOIN projects p ON p.id = s.project_id WHERE s.project_id IN (${visible.length ? visible.join(',') : 'NULL'})
+                    GROUP BY p.id ORDER BY p.name COLLATE NOCASE`);
+  const reviewers = [...new Set(all(`SELECT DISTINCT reviewed_by FROM signoff_items WHERE project_id IN (${visible.length ? visible.join(',') : 'NULL'})`)
+    .flatMap(x => String(x.reviewed_by || '').split(',').map(s => s.trim()).filter(Boolean)))].sort((a, b) => a.localeCompare(b));
+  res.json({ rows, tabs, reviewers, can_import: !!req.user.is_admin || visibleProjectIds(req, 'project.edit').length > 0 });
+});
+
+// Import the parsed sheets (the page reads the Excel file): each project + department is replaced by the new rows.
+r.post('/signoff/import', (req, res) => {
+  const sheets = Array.isArray(req.body?.sheets) ? req.body.sheets : fail(400, 'Nothing to import.');
+  if (!sheets.length) fail(400, 'Nothing to import.');
+  let added = 0;
+  tx(() => {
+    for (const s of sheets) {
+      const pid = Number(s.project_id);
+      if (!get('SELECT id FROM projects WHERE id = ?', pid)) fail(400, `Choose a project for ${s.sheet || 'each sheet'}.`);
+      if (!canEdit(req, pid)) fail(403, `You cannot change sign-offs in ${get('SELECT name FROM projects WHERE id = ?', pid).name}.`);
+      const dept = txt(s.department, 80) || txt(s.sheet, 80) || 'General';
+      run('DELETE FROM signoff_items WHERE project_id = ? AND department = ?', pid, dept);
+      (s.rows || []).slice(0, 500).forEach((row, i) => {
+        run(`INSERT INTO signoff_items(project_id, department, module, subject, review_date, reviewed_by, reviewer_status, hod, hod_status, sheet, position, created_by, created_at, updated_at)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))`,
+          pid, dept, txt(row.module, 200), txt(row.subject, 4000), day(row.review_date), txt(row.reviewed_by, 300),
+          STATUS.has(row.reviewer_status) ? row.reviewer_status : 'pending', txt(row.hod ?? s.hod, 200), STATUS.has(row.hod_status) ? row.hod_status : 'pending',
+          txt(s.sheet, 120), i, req.user.id);
+        added++;
+      });
+    }
+  });
+  res.json({ ok: true, added });
+});
+
+r.post('/signoff', (req, res) => {
+  const b = req.body || {};
+  const pid = Number(b.project_id);
+  if (!get('SELECT id FROM projects WHERE id = ?', pid)) fail(400, 'Choose the project.');
+  if (!canEdit(req, pid)) fail(403, 'You cannot change sign-offs in this project.');
+  const { id } = run(`INSERT INTO signoff_items(project_id, department, module, subject, review_date, reviewed_by, reviewer_status, hod, hod_status, position, created_by, created_at, updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,999,?,datetime('now'),datetime('now'))`,
+    pid, txt(b.department, 80) || 'General', txt(b.module, 200) || fail(400, 'Module is required.'), txt(b.subject, 4000), day(b.review_date), txt(b.reviewed_by, 300),
+    STATUS.has(b.reviewer_status) ? b.reviewer_status : 'pending', txt(b.hod, 200), STATUS.has(b.hod_status) ? b.hod_status : 'pending', req.user.id);
+  res.status(201).json({ id });
+});
+
+r.patch('/signoff/:id', (req, res) => {
+  const row = get('SELECT * FROM signoff_items WHERE id = ?', Number(req.params.id)) || fail(404, 'Not found.');
+  if (!canEdit(req, row.project_id)) fail(403, 'You cannot change sign-offs in this project.');
+  const b = req.body || {}; const f = {};
+  if (b.reviewer_status !== undefined) f.reviewer_status = STATUS.has(b.reviewer_status) ? b.reviewer_status : fail(400, 'Status must be ok or pending.');
+  if (b.hod_status !== undefined) f.hod_status = STATUS.has(b.hod_status) ? b.hod_status : fail(400, 'Status must be ok or pending.');
+  for (const [k, max] of [['module', 200], ['subject', 4000], ['reviewed_by', 300], ['hod', 200], ['department', 80]]) if (b[k] !== undefined) f[k] = txt(b[k], max);
+  if (b.review_date !== undefined) f.review_date = day(b.review_date);
+  const keys = Object.keys(f);
+  if (keys.length) run(`UPDATE signoff_items SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`, ...keys.map(k => f[k]), row.id);
+  res.json({ ok: true });
+});
+
+r.delete('/signoff/:id', (req, res) => {
+  const row = get('SELECT * FROM signoff_items WHERE id = ?', Number(req.params.id)) || fail(404, 'Not found.');
+  if (!canEdit(req, row.project_id)) fail(403, 'You cannot change sign-offs in this project.');
+  run('DELETE FROM signoff_items WHERE id = ?', row.id);
+  res.json({ ok: true });
+});
+
+export default r;
