@@ -227,14 +227,14 @@ export default function SprintPlanning() {
   const oneProject = projectIds.length === 1 ? projectIds[0] : null; // versions belong to one project
   const versions = useVersions(oneProject);
   const sprints = sl.data?.sprints || [];
-  const live = sprints.filter(s => s.state !== 'ended');
+  const live = sprints.filter(s => s.state !== 'ended').sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id - a.id); // most recent first
   const ended = sprints.filter(s => s.state === 'ended').reverse();
   const focus = sprints.find(s => s.id === sprintFilter) || null;
   useEffect(() => { if (focus?.state === 'ended') setShowEnded(true); }, [focus?.id, focus?.state]);
   useEffect(() => { if (focus) setTimeout(() => document.getElementById(`sprint-${focus.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 150); }, [focus?.id]);
   const shownIds = [...live, ...(showEnded ? ended : [])].map(s => s.id);
-  // the open panel: the filtered sprint, else the one chosen, else the first sprint listed (the others start collapsed)
-  const openSprint = openId !== undefined ? openId : (focus?.id ?? live[0]?.id ?? null);
+  // every sprint starts collapsed; the filtered sprint (or the one clicked) opens
+  const openSprint = openId !== undefined ? openId : (focus?.id ?? null);
   useEffect(() => { if (focus) setOpenId(focus.id); }, [focus?.id]);
   const toggle = (id) => setOpenId(openSprint === id ? null : id);
   // keep the sprints column within the visible part of the window (it sticks below the top bar)
@@ -450,7 +450,7 @@ export default function SprintPlanning() {
               <h3 className="sp-group-title">{SPRINT_STATE[state]} sprint{list.length > 1 ? 's' : ''} <span className="kb-count">{list.length}</span></h3>
               {list.map(s => (
                 <SprintGroup key={s.id} s={s} open={openSprint === s.id} onToggle={() => toggle(s.id)} focused={s.id === sprintFilter} tasks={bySprint.get(s.id) || []} over={over === `s${s.id}`} isAdmin={sl.data.is_admin} withProject={projectIds.length !== 1}
-                  dropProps={dropProps(`s${s.id}`, (ids) => (s.can_add ? move(ids.filter(id => !(bySprint.get(s.id) || []).some(t => t.id === id)), s) : run(async () => { throw new Error(`${s.name} has started, so only an administrator can add tasks to it.`); })))}
+                  dropProps={dropProps(`s${s.id}`, (ids) => (s.can_add ? move(ids.filter(id => !(bySprint.get(s.id) || []).some(t => t.id === id)), s) : run(async () => { throw new Error(`${s.name} has ended, so only an administrator can add tasks to it.`); })))}
                   onDragTask={dragStart} onRemove={(t) => move([t.id], null)} onEnd={() => setModal({ end: s })}
                   onEdit={() => setModal({ sprint: s })} onDelete={() => remove(s)} onChanged={reloadAll} />
               ))}
@@ -485,7 +485,7 @@ export default function SprintPlanning() {
 }
 
 function SprintGroup({ s, open, onToggle, focused, tasks, over, isAdmin, withProject, dropProps, onDragTask, onRemove, onEnd, onEdit, onDelete, onChanged }) {
-  const canMoveOut = isAdmin || s.state === 'planned';
+  const canMoveOut = isAdmin || s.state !== 'ended'; // anyone can move tasks of current and future sprints
   const est = tasks.reduce((t, r) => t + (r.estimated_hours || 0), 0);
   const exportUrl = '/api/work-packages/export.csv' + qs({ sprint_id: s.id, status: 'all' });
   return (

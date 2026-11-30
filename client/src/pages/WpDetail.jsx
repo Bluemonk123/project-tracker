@@ -233,8 +233,9 @@ export default function WpDetail() {
   const { meta, user, toast, isAdmin } = useApp();
   const { data: wp, error, loading, reload, setData } = useLoad(() => api.get(`/work-packages/${id}`), [id]);
   const info = useProjectInfo(wp?.project_id);
-  const { data: sprintData } = useLoad(() => (wp?.project_id ? api.get(`/sprints?project_id=${wp.project_id}`) : null), [wp?.project_id]);
-  const sprints = sprintData?.sprints || [];
+  // every sprint that has not ended (a sprint without this project gets it added when the task moves in), recent first
+  const { data: sprintData } = useLoad(() => (wp?.project_id ? api.get('/sprints') : null), [wp?.project_id]);
+  const sprints = (sprintData?.sprints || []).filter(x => x.state !== 'ended' || x.id === wp?.sprint_id).sort((a, b) => b.start_date.localeCompare(a.start_date));
   const label = useLabeler(info, sprints);
   const [subject, setSubject] = useState('');
   const [comment, setComment] = useState('');
@@ -317,16 +318,15 @@ export default function WpDetail() {
               {STAGES.map(st => <option key={st.key} value={st.key} disabled={!meta.statuses.some(x => x.board_column === st.key)}>{st.name}</option>)}
             </select>
             {(() => {
-              // a running or ended sprint is locked: only an administrator can move the task out of it, or into one
-              const locked = !isAdmin && wp.sprint_state && wp.sprint_state !== 'planned';
-              const tip = locked ? `${wp.sprint_name} ${wp.sprint_state === 'current' ? 'has started' : 'has ended'}; only an administrator can change the sprint` : 'Sprint (Sprint Board)';
+              // anyone who can see the task can change its sprint; an ended sprint is locked (administrators only)
+              const locked = !isAdmin && wp.sprint_state === 'ended';
+              const tip = locked ? `${wp.sprint_name} has ended; only an administrator can change the sprint` : 'Sprint (Sprint Board)';
               return (
-                <select className={`wp-head-select wp-sprint-select${wp.sprint_id ? ` ${wp.sprint_state}` : ''}`} value={wp.sprint_id || ''} disabled={!can.edit || locked || !sprintData}
+                <select className={`wp-head-select wp-sprint-select${wp.sprint_id ? ` ${wp.sprint_state}` : ''}`} value={wp.sprint_id || ''} disabled={locked || !sprintData}
                   aria-label="Sprint" title={tip} onChange={(e) => update({ sprint_id: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">Sprint: Unpicked</option>
                   {wp.sprint_id && !sprints.some(x => x.id === wp.sprint_id) && <option value={wp.sprint_id}>SPR-{wp.sprint_id} · {wp.sprint_name}</option>}
-                  {sprints.map(x => <option key={x.id} value={x.id} disabled={!isAdmin && x.state !== 'planned' && x.id !== wp.sprint_id}
-                    title={!isAdmin && x.state !== 'planned' ? 'Only an administrator can use a current or completed sprint' : undefined}>{sprintOption(x)}</option>)}
+                  {sprints.map(x => <option key={x.id} value={x.id} disabled={!isAdmin && x.state === 'ended' && x.id !== wp.sprint_id}>{sprintOption(x)}</option>)}
                 </select>
               );
             })()}

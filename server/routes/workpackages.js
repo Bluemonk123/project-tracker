@@ -648,7 +648,10 @@ const TRACKED = ['type_id', 'subject', 'location', 'module', 'description', 'sol
   'version_id', 'sprint_id', 'category_id', 'start_date', 'due_date', 'estimated_hours', 'done_ratio', 'designer_id', 'developer_id', 'tester_id'];
 
 export function updateWp(req, wp, body) {
-  if (!canEditWp(req, wp)) fail(403, 'You do not have permission to edit this task.');
+  // changing only the sprint is open to everyone who can see the task (Sprint Board drag and drop, task page)
+  const sprintOnly = Object.keys(body || {}).every(k => ['sprint_id', 'lock_version'].includes(k)) && body.sprint_id !== undefined;
+  if (sprintOnly) need(req, 'wp.view', wp.project_id);
+  else if (!canEditWp(req, wp)) fail(403, 'You do not have permission to edit this task.');
   const f = readFields(body);
   let projectId = wp.project_id;
   if (body.project_id && Number(body.project_id) !== wp.project_id) {

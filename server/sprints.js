@@ -43,11 +43,12 @@ export function checkSprintMove(req, fromId, toId, projectId) {
 function checkSprintMoveRules(req, fromId, to, projectId) {
   const toId = to?.id ?? null;
   if (req.user.is_admin) return to;
-  if (projectId && !can(req, 'sprint.manage', projectId)) fail(403, 'You need "Plan sprints" in this project to change a task\'s sprint.');
+  // anyone who can see the task can put it in a sprint or take it out (current and future sprints);
+  // ended sprints stay as they were, except for administrators
+  if (projectId && !can(req, 'wp.view', projectId)) fail(403, 'You cannot see this task.');
   if (toId && req.sprintSetup === toId && !fromId) return to; // picking tasks while creating the sprint
   const from = fromId ? loadSprint(fromId) : null;
-  const locked = (s) => { const st = sprintState(s); return st === 'current' ? 'has already started' : st === 'ended' ? 'has ended' : null; };
-  if (from && locked(from)) fail(403, `${from.name} ${locked(from)}, so only an administrator can move its tasks.`);
-  if (to && locked(to)) fail(403, `${to.name} ${locked(to)}, so only an administrator can add tasks to it.`);
+  if (from && sprintState(from) === 'ended') fail(403, `${from.name} has ended, so only an administrator can move its tasks.`);
+  if (to && sprintState(to) === 'ended') fail(403, `${to.name} has ended, so only an administrator can add tasks to it.`);
   return to;
 }

@@ -709,7 +709,7 @@ test('occupancy per project member, totals on teams and a person\'s projects wit
 });
 
 
-test('sprints: plan from upcoming tasks, lock once started, admin can still move tasks', async () => {
+test('sprints: plan from upcoming tasks, anyone moves tasks of running sprints, ended ones locked', async () => {
   const today = new Date(); const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const plus = (n) => { const d = new Date(today); d.setDate(d.getDate() + n); return iso(d); };
   // a task dev owns (dev can edit own tasks)
@@ -763,8 +763,9 @@ test('sprints: plan from upcoming tasks, lock once started, admin can still move
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const cur = r.data;
   assert.equal(cur.state, 'current'); assert.match(cur.name, /^Sprint \d+$/);
-  assert.equal((await dev.patch(`/work-packages/${t2.id}`, { sprint_id: null })).status, 403);
-  assert.equal((await dev.patch(`/work-packages/${t1.id}`, { sprint_id: cur.id })).status, 403);
+  // anyone who can see the task may move it into or out of a running sprint
+  assert.equal((await dev.patch(`/work-packages/${t2.id}`, { sprint_id: null })).status, 200);
+  assert.equal((await dev.patch(`/work-packages/${t2.id}`, { sprint_id: cur.id })).status, 200);
   // board shows the sprint's tasks without a date range
   const board = (await dev.get(`/board?sprint_id=${cur.id}`)).data;
   assert.deepEqual(board.rows.map(x => x.id), [t2.id]);
