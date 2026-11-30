@@ -1289,3 +1289,15 @@ test('sign-off export: an Excel file with the project merged down its rows', asy
   assert.deepEqual(sheets[0].data[0], ['Project', 'Status']);
   assert.equal(sheets[0].data[1][1], 'Closed');
 });
+
+test('sign-off sections: a department with no rows still shows, with its HOD; nobody to tick without a name', async () => {
+  await admin.post('/signoff/import', { sheets: [{ project_id: ids.project, sheet: 'Proj-Empty', department: 'Empty dept', hod: 'Neha', rows: [] }] });
+  const d = (await admin.get('/signoff')).data;
+  const sec = d.departments.find(x => x.project_id === ids.project && x.department === 'Empty dept');
+  assert.ok(sec, 'the empty section is listed');
+  assert.equal(sec.hod, 'Neha');
+  const r = await admin.post('/signoff', { project_id: ids.project, department: 'Empty dept', module: 'New module' });
+  assert.equal(r.status, 201);
+  assert.equal((await admin.patch(`/signoff/${r.data.id}`, { subject: 'Edited', review_date: '2026-11-30' })).status, 200);
+  assert.equal((await admin.get('/signoff')).data.rows.find(x => x.id === r.data.id).subject, 'Edited');
+});

@@ -1613,3 +1613,7 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .sp-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-left: auto; }
 .sp-head-actions > * { flex: none; white-space: nowrap; }
 .kbx-type-row { display: flex; margin: 2px 0 -2px; }
+.so-group-bar { display: flex; align-items: center; gap: 10px; }
+.so-group-bar .btn { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.so-group-hod { font-size: var(--fs-sm); text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-2); }
+.so-group-hod b { color: var(--ink); font-weight: 700; }

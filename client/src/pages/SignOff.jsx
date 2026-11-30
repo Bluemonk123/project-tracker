@@ -69,7 +69,7 @@ function UploadModal({ onClose, onDone }) {
         const parsed = parseSheet(n, data);
         if (!parsed) continue;
         const match = projects.find(p => p.name.toLowerCase().includes(parsed.prefix.toLowerCase()) || p.identifier.toLowerCase() === parsed.prefix.toLowerCase());
-        out.push({ ...parsed, project_id: match?.id || '', include: parsed.rows.length > 0 });
+        out.push({ ...parsed, project_id: match?.id || '', include: true });
       }
       if (!out.length) throw new Error('No sign-off sheets found (each sheet needs a "Module Name" column).');
       setSheets(out);
@@ -114,8 +114,49 @@ function UploadModal({ onClose, onDone }) {
   );
 }
 
+// Edit one row (or add one to a section): module, subject, review date, who reviewed it and the HOD, each with its status.
+function EditModal({ item, departments, onClose, onSaved }) {
+  const isNew = !item.id;
+  const [v, setV] = useState({ department: item.department || '', module: item.module || '', subject: item.subject || '', review_date: item.review_date || '',
+    reviewed_by: item.reviewed_by || '', reviewer_status: item.reviewer_status || 'pending', hod: item.hod || '', hod_status: item.hod_status || 'pending' });
+  const [busy, run] = useAsync();
+  const set = (k) => (e) => setV(x => ({ ...x, [k]: e.target.value }));
+  const save = async () => {
+    const body = { ...v, review_date: v.review_date || null };
+    if (!body.reviewed_by.trim()) body.reviewer_status = 'pending';
+    if (!body.hod.trim()) body.hod_status = 'pending';
+    const r = await run(() => (isNew ? api.post('/signoff', { ...body, project_id: item.project_id }) : api.patch(`/signoff/${item.id}`, body)), isNew ? 'Added' : 'Saved');
+    if (r) onSaved();
+  };
+  const status = (k, who) => (
+    <select value={v[k]} onChange={set(k)} disabled={!v[who].trim()} title={v[who].trim() ? '' : 'Enter a name first'}>
+      <option value="pending">Pending</option><option value="ok">OK</option>
+    </select>
+  );
+  return (
+    <Modal title={isNew ? `Add to ${item.department}` : `Edit ${item.module}`} wide onClose={onClose} onSubmit={save}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{isNew ? 'Add' : 'Save'}</button></>}>
+      <div className="form-grid">
+        <Field label="Module"><input type="text" value={v.module} onChange={set('module')} required autoFocus /></Field>
+        <Field label="Section (department)"><input type="text" list="so-depts" value={v.department} onChange={set('department')} required />
+          <datalist id="so-depts">{departments.map(d => <option key={d} value={d} />)}</datalist></Field>
+      </div>
+      <Field label="Subject"><textarea rows={4} value={v.subject} onChange={set('subject')} placeholder="What was found, or what needs to change" /></Field>
+      <div className="form-grid">
+        <Field label="Review date"><input type="date" value={v.review_date || ''} onChange={set('review_date')} /></Field>
+        <span />
+        <Field label="Reviewed by"><input type="text" value={v.reviewed_by} onChange={set('reviewed_by')} placeholder="e.g. Chanchal, Rahul" /></Field>
+        <Field label="Reviewer status">{status('reviewer_status', 'reviewed_by')}</Field>
+        <Field label="HOD"><input type="text" value={v.hod} onChange={set('hod')} /></Field>
+        <Field label="HOD status">{status('hod_status', 'hod')}</Field>
+      </div>
+    </Modal>
+  );
+}
+
 function Mark({ name, status, onToggle, label }) {
   const ok = status === 'ok';
+  if (!String(name || '').trim()) return <span className="so-person"><span className="so-name muted">—</span></span>; // nobody to mark OK yet
   return (
     <span className="so-person">
       <span className="so-name">{name || <span className="muted">—</span>}</span>
@@ -136,7 +177,11 @@ export default function SignOff() {
   const [, run] = useAsync();
   const tab = Number(sp.get('project')) || data?.tabs[0]?.id || null;
   const rows = useMemo(() => (data?.rows || []).filter(r => r.project_id === tab), [data, tab]);
-  const depts = [...new Set(rows.map(r => r.department))];
+  const deptInfo = (data?.departments || []).filter(d => d.project_id === tab);
+  const depts = [...new Set([...deptInfo.map(d => d.department), ...rows.map(r => r.department)])];
+  const hodOf = (d) => deptInfo.find(x => x.department === d)?.hod || rows.find(r => r.department === d && r.hod)?.hod || null;
+  const tabInfo = data?.tabs?.find(t => t.id === tab);
+  const [editing, setEditing] = useState(null); // a row, or { project_id, department } for a new one
   const toggle = async (r, k) => { if (await run(() => api.patch(`/signoff/${r.id}`, { [k]: r[k] === 'ok' ? 'pending' : 'ok' }), null)) reload(); };
   const remove = async (r) => { if (await confirmDialog({ message: `Remove “${r.module}” from the sign-off?`, confirmLabel: 'Remove', danger: true }) && await run(() => api.del(`/signoff/${r.id}`), 'Removed')) reload(); };
   const filtered = f.from || f.to || f.reviewer || f.status;
@@ -180,13 +225,21 @@ export default function SignOff() {
             ))}
           </div>
           <section className="panel">
-            {!rows.length ? <Empty small title="Nothing matches">{filtered ? 'Change or reset the filters.' : 'No rows for this project.'}</Empty> : (
+            {!depts.length ? <Empty small title="Nothing here">No sections for this project.</Empty> : (
               <div className="table-wrap">
                 <table className="table so-table">
                   <thead><tr><th>Project</th><th>Module</th><th>Subject</th><th>Review date</th><th>Reviewed by</th><th>HOD</th><th aria-label="Actions" /></tr></thead>
                   <tbody>
                     {depts.map(d => [
-                      <tr key={`h-${d}`} className="so-group"><td colSpan={7}>{d} <span className="xs muted">{rows.filter(r => r.department === d && r.reviewer_status === 'ok').length}/{rows.filter(r => r.department === d).length} ok</span></td></tr>,
+                      <tr key={`h-${d}`} className="so-group"><td colSpan={7}><div className="so-group-bar">
+                        <span>{d}</span>
+                        {rows.some(r => r.department === d)
+                          ? <span className="xs muted">{rows.filter(r => r.department === d && r.reviewer_status === 'ok').length}/{rows.filter(r => r.department === d).length} ok</span>
+                          : <span className="xs muted">0/0 No Task Added</span>}
+                        <span className="spacer" />
+                        <span className="so-group-hod">HOD: <b>{hodOf(d) || '—'}</b></span>
+                        {tabInfo?.can_edit && <button type="button" className="btn xs ghost" onClick={() => setEditing({ project_id: tab, department: d })}><Icon name="plus" size={13} />Add</button>}
+                      </div></td></tr>,
                       ...rows.filter(r => r.department === d).map(r => (
                         <tr key={r.id}>
                           <td className="small">{r.project_name}<div className="xs muted">{r.department}</div></td>
@@ -195,7 +248,10 @@ export default function SignOff() {
                           <td className="small nowrap">{r.review_date ? fmtDate(r.review_date, { year: true }) : <span className="muted">—</span>}</td>
                           <td><Mark name={r.reviewed_by} status={r.reviewer_status} label="Reviewer" onToggle={r.can_edit ? () => toggle(r, 'reviewer_status') : null} /></td>
                           <td><Mark name={r.hod} status={r.hod_status} label="HOD" onToggle={r.can_edit ? () => toggle(r, 'hod_status') : null} /></td>
-                          <td>{r.can_edit && <button type="button" className="icon-btn sm" aria-label={`Remove ${r.module}`} title="Remove" onClick={() => remove(r)}><Icon name="trash" size={14} /></button>}</td>
+                          <td className="nowrap">{r.can_edit && <>
+                            <button type="button" className="icon-btn sm" aria-label={`Edit ${r.module}`} title="Edit" onClick={() => setEditing(r)}><Icon name="edit" size={14} /></button>
+                            <button type="button" className="icon-btn sm" aria-label={`Remove ${r.module}`} title="Remove" onClick={() => remove(r)}><Icon name="trash" size={14} /></button>
+                          </>}</td>
                         </tr>
                       )),
                     ])}
@@ -207,6 +263,7 @@ export default function SignOff() {
           <p className="xs muted"><Icon name="check" size={12} /> = OK, ? = pending. Click a mark to change it (people who can edit the project).</p>
         </>
       )}
+      {editing && <EditModal item={editing} departments={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {uploading && <UploadModal onClose={() => setUploading(false)} onDone={(n) => { setUploading(false); reload(); run(async () => {}, `${n} sign-off rows imported`); }} />}
     </div>
   );

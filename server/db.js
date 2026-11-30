@@ -656,6 +656,16 @@ function migrate() {
     sheet TEXT, position INTEGER NOT NULL DEFAULT 0, created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_signoff_project ON signoff_items(project_id, department)');
+  // the sections (departments) themselves, so a department with no rows yet still shows, with its HOD
+  db.exec(`CREATE TABLE IF NOT EXISTS signoff_departments (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, department TEXT NOT NULL, hod TEXT, sheet TEXT,
+    position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (project_id, department))`);
+  if (!getSetting('migration_signoff_departments_v1')) {
+    db.exec(`INSERT OR IGNORE INTO signoff_departments(project_id, department, hod, sheet, position)
+             SELECT project_id, department, (SELECT hod FROM signoff_items x WHERE x.project_id = s.project_id AND x.department = s.department AND COALESCE(x.hod, '') <> '' ORDER BY x.id LIMIT 1),
+                    MIN(sheet), MIN(id) FROM signoff_items s GROUP BY project_id, department`);
+    setSetting('migration_signoff_departments_v1', '1');
+  }
   // Role list order (leadership, planning, build, testing, kept roles, outside people) and plain descriptions
   if (!getSetting('migration_role_order_v1')) {
     tx(() => {

@@ -35,12 +35,21 @@ function filtered(req) {
 r.get('/signoff', (req, res) => {
   const { rows, visible } = filtered(req);
   // tabs: every project that has rows (whatever the filters), with its count
-  const tabs = all(`SELECT p.id, p.name, p.identifier, p.color, COUNT(s.id) AS total, SUM(s.reviewer_status = 'ok') AS reviewer_ok, SUM(s.hod_status = 'ok') AS hod_ok
-                    FROM signoff_items s JOIN projects p ON p.id = s.project_id WHERE s.project_id IN (${visible.length ? visible.join(',') : 'NULL'})
+  const tabs = all(`SELECT p.id, p.name, p.identifier, p.color, COUNT(s.id) AS total, COALESCE(SUM(s.reviewer_status = 'ok'), 0) AS reviewer_ok, COALESCE(SUM(s.hod_status = 'ok'), 0) AS hod_ok
+                    FROM projects p LEFT JOIN signoff_items s ON s.project_id = p.id WHERE p.id IN (${visible.length ? visible.join(',') : 'NULL'})
+                      AND (s.id IS NOT NULL OR EXISTS (SELECT 1 FROM signoff_departments d WHERE d.project_id = p.id))
                     GROUP BY p.id ORDER BY p.name COLLATE NOCASE`);
   const reviewers = [...new Set(all(`SELECT DISTINCT reviewed_by FROM signoff_items WHERE project_id IN (${visible.length ? visible.join(',') : 'NULL'})`)
     .flatMap(x => String(x.reviewed_by || '').split(',').map(s => s.trim()).filter(Boolean)))].sort((a, b) => a.localeCompare(b));
-  res.json({ rows, tabs, reviewers, can_import: !!req.user.is_admin || visibleProjectIds(req, 'project.edit').length > 0 });
+  // every department (section) of each project, whatever the filters, so empty sections still show
+  const inVisible = `IN (${visible.length ? visible.join(',') : 'NULL'})`;
+  const departments = all(`SELECT d.project_id, d.department, COALESCE(NULLIF(d.hod, ''), (SELECT hod FROM signoff_items x WHERE x.project_id = d.project_id AND x.department = d.department AND COALESCE(x.hod, '') <> '' LIMIT 1)) AS hod
+                           FROM (SELECT project_id, department, hod, position FROM signoff_departments WHERE project_id ${inVisible}
+                                 UNION ALL SELECT project_id, department, NULL, MIN(id) + 1000000 FROM signoff_items WHERE project_id ${inVisible}
+                                   AND NOT EXISTS (SELECT 1 FROM signoff_departments sd WHERE sd.project_id = signoff_items.project_id AND sd.department = signoff_items.department)
+                                   GROUP BY project_id, department) d
+                           ORDER BY d.position`);
+  res.json({ rows, tabs: tabs.map(t => ({ ...t, can_edit: canEdit(req, t.id) })), departments, reviewers, can_import: !!req.user.is_admin || visibleProjectIds(req, 'project.edit').length > 0 });
 });
 
 // Excel export: Project (merged down its rows, centred), Module, Subject, Review By (the HOD), Review Date,
@@ -76,6 +85,10 @@ r.post('/signoff/import', (req, res) => {
       if (!canEdit(req, pid)) fail(403, `You cannot change sign-offs in ${get('SELECT name FROM projects WHERE id = ?', pid).name}.`);
       const dept = txt(s.department, 80) || txt(s.sheet, 80) || 'General';
       run('DELETE FROM signoff_items WHERE project_id = ? AND department = ?', pid, dept);
+      const dpos = get('SELECT position FROM signoff_departments WHERE project_id = ? AND department = ?', pid, dept)?.position
+        ?? (get('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM signoff_departments WHERE project_id = ?', pid).p);
+      run(`INSERT INTO signoff_departments(project_id, department, hod, sheet, position) VALUES(?,?,?,?,?)
+           ON CONFLICT(project_id, department) DO UPDATE SET hod = excluded.hod, sheet = excluded.sheet`, pid, dept, txt(s.hod, 200), txt(s.sheet, 120), dpos);
       (s.rows || []).slice(0, 500).forEach((row, i) => {
         run(`INSERT INTO signoff_items(project_id, department, module, subject, review_date, reviewed_by, reviewer_status, hod, hod_status, sheet, position, created_by, created_at, updated_at)
              VALUES(?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))`,
@@ -94,6 +107,8 @@ r.post('/signoff', (req, res) => {
   const pid = Number(b.project_id);
   if (!get('SELECT id FROM projects WHERE id = ?', pid)) fail(400, 'Choose the project.');
   if (!canEdit(req, pid)) fail(403, 'You cannot change sign-offs in this project.');
+  run(`INSERT OR IGNORE INTO signoff_departments(project_id, department, hod, position)
+       VALUES(?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM signoff_departments WHERE project_id = ?))`, pid, txt(b.department, 80) || 'General', txt(b.hod, 200), pid);
   const { id } = run(`INSERT INTO signoff_items(project_id, department, module, subject, review_date, reviewed_by, reviewer_status, hod, hod_status, position, created_by, created_at, updated_at)
        VALUES(?,?,?,?,?,?,?,?,?,999,?,datetime('now'),datetime('now'))`,
     pid, txt(b.department, 80) || 'General', txt(b.module, 200) || fail(400, 'Module is required.'), txt(b.subject, 4000), day(b.review_date), txt(b.reviewed_by, 300),
