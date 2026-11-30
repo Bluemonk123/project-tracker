@@ -1617,3 +1617,4 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .so-group-bar .btn { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .so-group-hod { font-size: var(--fs-sm); text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-2); }
 .so-group-hod b { color: var(--ink); font-weight: 700; }
+.so-group-bar > .xs { text-transform: none; letter-spacing: 0; font-weight: 500; }
