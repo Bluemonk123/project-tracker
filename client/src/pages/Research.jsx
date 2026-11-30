@@ -14,6 +14,64 @@ const ACCEPT = '.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.bmp,.svg,.pdf,.zip,.doc,
 const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 const StagePill = ({ stage }) => <span className="kb-type-pill" style={{ '--c': STAGE_COLOR[stage] || '#5B6472' }}>{STAGES[stage] || stage}</span>;
+// Several people (requestors, reviewers): a dropdown with ticks, like the project picker
+function PeopleMulti({ value = [], onChange, disabled, label, placeholder = '—' }) {
+  const { activeUsers } = useApp();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const chosen = activeUsers.filter(u => value.includes(u.id));
+  const text = !chosen.length ? placeholder : chosen.length <= 2 ? chosen.map(u => u.name).join(', ') : `${chosen[0].name} +${chosen.length - 1}`;
+  const needle = q.trim().toLowerCase();
+  const list = activeUsers.filter(u => !needle || u.name.toLowerCase().includes(needle));
+  const toggle = (id) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
+  return (
+    <div className="proj-multi" ref={ref}>
+      <button type="button" className={`proj-multi-btn${chosen.length ? ' on' : ''}`} disabled={disabled} onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={label}
+        title={chosen.map(u => u.name).join(', ') || placeholder}>
+        <span className="ellipsis">{text}</span><Icon name="chevronDown" size={15} />
+      </button>
+      {open && (
+        <div className="proj-multi-pop" role="listbox" aria-multiselectable="true">
+          <input type="search" placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <div className="proj-multi-list">
+            {list.map(u => (
+              <label key={u.id} className="proj-multi-opt">
+                <input type="checkbox" checked={value.includes(u.id)} onChange={() => toggle(u.id)} />
+                <Avatar id={u.id} name={u.name} size={20} /><span className="ellipsis grow">{u.name}</span>
+              </label>
+            ))}
+            {!list.length && <div className="xs muted" style={{ padding: 8 }}>No one matches.</div>}
+          </div>
+          <div className="proj-multi-foot">
+            <button type="button" className="btn xs ghost" onClick={() => onChange([])} disabled={!value.length}>Clear</button>
+            <span className="spacer" />
+            <button type="button" className="btn xs primary" onClick={() => setOpen(false)}>Done</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+// In the side panel: save when the choice changes (after the list closes, so several ticks are one save)
+function PeopleEdit({ value, onSave, disabled, label }) {
+  const [v, setV] = useState(value);
+  useEffect(() => { setV(value); }, [value.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const t = useRef(null);
+  const change = (next) => {
+    setV(next);
+    clearTimeout(t.current);
+    t.current = setTimeout(() => { if (next.slice().sort().join(',') !== value.slice().sort().join(',')) onSave(next); }, 900);
+  };
+  return <PeopleMulti value={v} onChange={change} disabled={disabled} label={label} />;
+}
+const Many = ({ people }) => (people?.length ? <span title={people.map(p => p.name).join(', ')}>{people.length === 1 ? <Who id={people[0].id} name={people[0].name} /> : <span className="row" style={{ gap: 4 }}>{people.slice(0, 3).map(p => <Avatar key={p.id} id={p.id} name={p.name} size={20} />)}<span>{people.length <= 2 ? people.map(p => p.name).join(', ') : `${people[0].name} +${people.length - 1}`}</span></span>}</span> : <span className="muted">—</span>);
 const Who = ({ id, name }) => (name ? <span className="row" style={{ gap: 6 }}><Avatar id={id} name={name} size={20} />{name}</span> : <span className="muted">—</span>);
 
 async function uploadFiles(id, kind, files) {
@@ -47,7 +105,7 @@ function FilePick({ label, hint, files, onChange }) {
 
 function AddModal({ onClose, onDone }) {
   const { me } = useApp();
-  const [f, setF] = useState({ title: '', description: '', stage: 'new', assignee_id: null, requestor_id: me?.user?.id ?? null, reviewer_id: null });
+  const [f, setF] = useState({ title: '', description: '', stage: 'new', assignee_id: null, requestor_ids: me?.user?.id ? [me.user.id] : [], reviewer_ids: [] });
   const [solution, setSolution] = useState([]);
   const [reference, setReference] = useState([]);
   const [busy, run] = useAsync();
@@ -73,8 +131,8 @@ function AddModal({ onClose, onDone }) {
       <div className="grid-2">
         <Field label="Current stage"><select value={f.stage} onChange={(e) => set('stage', e.target.value)}>{Object.entries(STAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         <Field label="Assignee"><UserSelect value={f.assignee_id} onChange={(v) => set('assignee_id', v)} /></Field>
-        <Field label="Requestor"><UserSelect value={f.requestor_id} onChange={(v) => set('requestor_id', v)} placeholder="—" /></Field>
-        <Field label="Reviewer"><UserSelect value={f.reviewer_id} onChange={(v) => set('reviewer_id', v)} placeholder="—" /></Field>
+        <Field label="Requestor(s)"><PeopleMulti value={f.requestor_ids} onChange={(v) => set('requestor_ids', v)} label="Requestors" /></Field>
+        <Field label="Reviewer(s)"><PeopleMulti value={f.reviewer_ids} onChange={(v) => set('reviewer_ids', v)} label="Reviewers" /></Field>
       </div>
       <p className="xs muted" style={{ margin: 0 }}>Notes can be added by anyone once the requirement is saved. Files: images, PDF, Office, CSV, text, email or ZIP.</p>
     </Modal>
@@ -142,8 +200,8 @@ function Detail({ id, onClose, onChanged }) {
         <div className="rs-fields">
           <Field label="Current stage"><select value={it.stage} disabled={ro || busy} onChange={(e) => patch({ stage: e.target.value }, `Moved to ${STAGES[e.target.value]}`)}>{Object.entries(STAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
           <Field label="Assignee"><UserSelect value={it.assignee_id} disabled={ro || busy} onChange={(v) => patch({ assignee_id: v })} /></Field>
-          <Field label="Requestor"><UserSelect value={it.requestor_id} disabled={ro || busy} onChange={(v) => patch({ requestor_id: v })} placeholder="—" /></Field>
-          <Field label="Reviewer"><UserSelect value={it.reviewer_id} disabled={ro || busy} onChange={(v) => patch({ reviewer_id: v })} placeholder="—" /></Field>
+          <Field label="Requestor(s)"><PeopleEdit value={it.requestor_ids} disabled={ro || busy} onSave={(v) => patch({ requestor_ids: v })} label="Requestors" /></Field>
+          <Field label="Reviewer(s)"><PeopleEdit value={it.reviewer_ids} disabled={ro || busy} onSave={(v) => patch({ reviewer_ids: v })} label="Reviewers" /></Field>
         </div>
         {ro && <p className="xs muted" style={{ margin: 0 }}>Only the assignee, requestor, reviewer, the person who added it or an administrator can change this requirement. Anyone can add a note.</p>}
         <FileList kind="solution" title="Solution attachments" />
@@ -229,8 +287,8 @@ export default function Research() {
                       <td><div className="rs-row-title">{it.title}</div>{it.description && <div className="xs muted ellipsis" style={{ maxWidth: 520 }}>{it.description}</div>}</td>
                       <td><StagePill stage={it.stage} /></td>
                       <td className="small"><Who id={it.assignee_id} name={it.assignee_name} /></td>
-                      <td className="small"><Who id={it.requestor_id} name={it.requestor_name} /></td>
-                      <td className="small"><Who id={it.reviewer_id} name={it.reviewer_name} /></td>
+                      <td className="small"><Many people={it.requestors} /></td>
+                      <td className="small"><Many people={it.reviewers} /></td>
                       <td className="num small" title={`${it.solution_files} solution, ${it.reference_files} reference`}>{it.solution_files} / {it.reference_files}</td>
                       <td className="num small">{it.notes || <span className="muted">0</span>}</td>
                       <td className="small muted" title={fmtDateTime(it.updated_at)}>{timeAgo(it.updated_at)}</td>

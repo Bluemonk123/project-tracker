@@ -637,6 +637,15 @@ function migrate() {
     id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL REFERENCES research_items(id) ON DELETE CASCADE,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, body TEXT NOT NULL, created_at TEXT NOT NULL)`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_research_files ON research_files(item_id)');
+  // several requestors and reviewers per requirement
+  db.exec(`CREATE TABLE IF NOT EXISTS research_people (
+    item_id INTEGER NOT NULL REFERENCES research_items(id) ON DELETE CASCADE, role TEXT NOT NULL CHECK (role IN ('requestor', 'reviewer')),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (item_id, role, user_id))`);
+  if (!getSetting('migration_research_people_v1')) {
+    run("INSERT OR IGNORE INTO research_people(item_id, role, user_id) SELECT id, 'requestor', requestor_id FROM research_items WHERE requestor_id IS NOT NULL");
+    run("INSERT OR IGNORE INTO research_people(item_id, role, user_id) SELECT id, 'reviewer', reviewer_id FROM research_items WHERE reviewer_id IS NOT NULL");
+    setSetting('migration_research_people_v1', '1');
+  }
   db.exec('CREATE INDEX IF NOT EXISTS idx_research_notes ON research_notes(item_id)');
   // Role list order (leadership, planning, build, testing, kept roles, outside people) and plain descriptions
   if (!getSetting('migration_role_order_v1')) {

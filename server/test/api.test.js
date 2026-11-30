@@ -1213,3 +1213,16 @@ test('sync key: off by default; administrators create it; it downloads the full 
   // loading is only for the staging copy
   assert.equal((await admin.post('/sync/restore', {})).status, 404);
 });
+
+test('Research: several requestors and reviewers', async () => {
+  const me = (await admin.get('/auth/me')).data.user.id;
+  const r = await admin.post('/research', { title: 'Multi people', requestor_ids: [me, ids.dev], reviewer_ids: [ids.dev] });
+  assert.equal(r.status, 201);
+  assert.deepEqual([...r.data.requestor_ids].sort(), [me, ids.dev].sort());
+  assert.deepEqual(r.data.reviewer_ids, [ids.dev]);
+  assert.equal((await dev.patch(`/research/${r.data.id}`, { reviewer_ids: [me, ids.dev] })).status, 200, 'a reviewer can change it');
+  const d = (await admin.get(`/research/${r.data.id}`)).data;
+  assert.equal(d.reviewers.length, 2);
+  assert.ok((await admin.get(`/research?reviewer_id=${me}`)).data.items.some(x => x.id === r.data.id));
+  assert.ok(!(await admin.get('/research?requestor_id=none')).data.items.some(x => x.id === r.data.id));
+});
