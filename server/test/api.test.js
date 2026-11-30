@@ -1305,11 +1305,13 @@ test('sign-off sections: a department with no rows still shows, with its HOD; no
 test('sign-off links: tasks made from a sheet are linked; links can be set by task ID', async () => {
   const proj = (await admin.get(`/projects/${ids.project}`)).data;
   const t = (await admin.post('/work-packages', { project_id: ids.project, subject: 'Quotes: fix', description: 'Sign-off sheet: Link-Sheet (HOD: X)\nModule: Quotes\nUAT status: Open' })).data;
-  const fc = (await admin.post('/work-packages', { project_id: ids.project, subject: 'Final point', description: 'Sign-off sheet: Link-Sheet (HOD: X)\nFrom the department final comments.\nUAT status: Open' })).data;
-  await admin.post('/signoff/import', { sheets: [{ project_id: ids.project, sheet: 'Link-Sheet', department: 'Linking', rows: [{ module: 'Quotes' }, { module: 'Final comments', subject: 'x' }, { module: 'Other' }] }] });
+  const fc = (await admin.post('/work-packages', { project_id: ids.project, subject: 'Final point', description: 'Sign-off sheet: Link-Sheet (HOD: X)\nFrom the department final comments.\nUAT status: Open\n\nRemarks / required changes:\nSearch by deal ID' })).data;
+  const fc2 = (await admin.post('/work-packages', { project_id: ids.project, subject: 'Final point 2', description: 'Sign-off sheet: Link-Sheet (HOD: X)\nFrom the department final comments.\nUAT status: Open\n\nRemarks / required changes:\nMulti-location deals' })).data;
+  await admin.post('/signoff/import', { sheets: [{ project_id: ids.project, sheet: 'Link-Sheet', department: 'Linking', rows: [{ module: 'Quotes' }, { module: 'Final comments', subject: 'Search by deal ID' }, { module: 'Final comments', subject: 'Multi-location deals' }, { module: 'Other' }] }] });
   let rows = (await admin.get('/signoff')).data.rows.filter(x => x.department === 'Linking');
   assert.deepEqual(rows.find(x => x.module === 'Quotes').tasks.map(x => x.id), [t.id]);
-  assert.deepEqual(rows.find(x => x.module === 'Final comments').tasks.map(x => x.id), [fc.id]);
+  assert.deepEqual(rows.find(x => x.subject === 'Search by deal ID').tasks.map(x => x.id), [fc.id], 'each final point gets only its own task');
+  assert.deepEqual(rows.find(x => x.subject === 'Multi-location deals').tasks.map(x => x.id), [fc2.id]);
   const other = rows.find(x => x.module === 'Other');
   assert.equal(other.tasks.length, 0);
   assert.equal((await admin.patch(`/signoff/${other.id}`, { task_keys: `${proj.identifier}-${t.number}` })).status, 200);

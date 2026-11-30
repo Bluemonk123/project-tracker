@@ -13,12 +13,18 @@ const r = Router();
 // Link sign-off rows to the tasks made from them: a task whose description names the sheet ("Sign-off sheet: <sheet> (")
 // and the module ("Module: <module>"); the department's final comments go to its "Final comments" row. Only adds links.
 export function linkSignoffTasks(projectId = null) {
-  const items = all(`SELECT id, project_id, sheet, module FROM signoff_items WHERE sheet IS NOT NULL ${projectId ? 'AND project_id = ?' : ''}`, ...(projectId ? [projectId] : []));
+  const items = all(`SELECT id, project_id, sheet, module, subject FROM signoff_items WHERE sheet IS NOT NULL ${projectId ? 'AND project_id = ?' : ''}`, ...(projectId ? [projectId] : []));
   let added = 0;
+  const norm = (s) => String(s || '').replace(/[•\u2022]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   for (const it of items) {
     const final = /^final comments$/i.test(String(it.module || '').trim());
-    const tasks = all(`SELECT id FROM work_packages WHERE project_id = ? AND instr(description, ?) = 1 AND instr(description, ?) > 0`,
+    let tasks = all(`SELECT id, description FROM work_packages WHERE project_id = ? AND instr(description, ?) = 1 AND instr(description, ?) > 0`,
       it.project_id, `Sign-off sheet: ${it.sheet} (`, final ? 'From the department final comments.' : `\nModule: ${it.module}\n`);
+    // a final comment can have several points, one task each: link the tasks whose point is in this row
+    if (final) {
+      const mine = norm(it.subject);
+      tasks = tasks.filter(t => { const m = String(t.description).split('Remarks / required changes:\n')[1]; const point = norm(m && m.split('\n\n---')[0]); return point && mine.includes(point); });
+    }
     for (const t of tasks) added += run('INSERT OR IGNORE INTO signoff_links(item_id, wp_id) VALUES(?, ?)', it.id, t.id).changes || 0;
   }
   return added;

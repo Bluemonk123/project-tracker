@@ -50,7 +50,11 @@ function parseSheet(name, data) {
     if (!module && !remark) continue;
     rows.push({ module: module || '—', subject: remark || null, reviewed_by: r[cBy] ? String(r[cBy]).trim() : null, review_date: iso(r[cDate]), reviewer_status: statusOf(r[cStat], r[cIss]) });
   }
-  if (final) rows.push({ module: 'Final comments', subject: final, reviewed_by: rows.find(x => x.reviewed_by)?.reviewed_by || hod, review_date: rows.find(x => x.review_date)?.review_date || null, reviewer_status: 'pending' });
+  // final comments: one row per point (a line, or a "•" bullet), so each point can have its own task
+  if (final) {
+    const points = String(final).split(/\r?\n/).map(x => x.replace(/^[\s•\u2022\-*]+/, '').trim()).filter(Boolean);
+    for (const pt of points) rows.push({ module: 'Final comments', subject: pt, reviewed_by: rows.find(x => x.reviewed_by)?.reviewed_by || hod, review_date: rows.find(x => x.review_date)?.review_date || null, reviewer_status: 'pending' });
+  }
   const clean = name.replace(/\(.*?\)/g, '').trim();
   const [prefix, ...rest] = clean.split('-');
   return { sheet: name.trim(), prefix: prefix.trim(), department: rest.join('-').trim() || clean, hod, rows: rows.map(x => ({ ...x, hod, hod_status: 'pending' })) };
