@@ -39,12 +39,20 @@ function TextSection({ title, value, canEdit, busy, onSave, empty, className = '
 }
 
 // Who asked for this work (free text, e.g. a client contact)
+// Requestor: picked from the people in the app. The task keeps the name (as before), so older names that are not a
+// user (e.g. from an Excel upload) still show and can be kept.
 function RequestedBy({ value, disabled, onSave }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  return <input type="text" value={v} maxLength={100} disabled={disabled} placeholder="Nobody named" aria-label="Requested by"
-    onChange={(e) => setV(e.target.value)} onBlur={() => { if (v.trim() !== value.trim()) onSave(v.trim()); }}
-    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setV(value); }} />;
+  const { activeUsers } = useApp();
+  const v = (value || '').trim();
+  const known = activeUsers.some(u => u.name.toLowerCase() === v.toLowerCase());
+  return (
+    <select value={known ? activeUsers.find(u => u.name.toLowerCase() === v.toLowerCase()).name : v} disabled={disabled} aria-label="Requestor"
+      onChange={(e) => { if (e.target.value !== v) onSave(e.target.value); }}>
+      <option value="">Nobody named</option>
+      {v && !known && <option value={v}>{v} (not a user)</option>}
+      {activeUsers.map(u => <option key={u.id} value={u.name}>{u.name}</option>)}
+    </select>
+  );
 }
 
 const FIELD_LABELS = {
@@ -483,7 +491,7 @@ export default function WpDetail() {
             <div className="attr-list">
               <span className="k">Status</span>
               <span className="v">{sel('status_id', meta.statuses)}</span>
-              <span className="k">Requester</span>
+              <span className="k">Requestor</span>
               <span className="v"><RequestedBy value={wp.requested_by || ''} disabled={!can.edit || busy} onSave={(v) => update({ requested_by: v })} /></span>
               <span className="k">Priority</span>
               <span className="v">{sel('priority_id', [...meta.priorities].reverse())}</span>
