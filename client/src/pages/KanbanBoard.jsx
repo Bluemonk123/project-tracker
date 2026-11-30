@@ -115,8 +115,8 @@ function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
       <div className="kbx-top">
         <span className="kbx-proj ellipsis">{w.project_name} · {w.key}</span>
         <StageSelect w={w} columns={columns} onMove={onMove} />
-        <span className="kb-type-pill" style={{ '--c': w.type_color }}>{w.type_name}</span>
       </div>
+      <div className="kbx-type-row"><span className="kb-type-pill" style={{ '--c': w.type_color }}>{w.type_name}</span></div>
       <div className="kbx-module ellipsis">{w.module || <span className="muted">No module</span>}</div>
       <div className="kbx-subject" title={w.subject}>{w.subject}</div>
       <div className="kbx-desc">{plain(w.description) || <span className="muted">No description.</span>}</div>
