@@ -345,15 +345,21 @@ test('delete: administrators only, files removed, numbers never reused', async (
   assert.equal(next, no + 1);
 });
 
-test('Task Board: open tickets in a first column for Ticket Board users only', async () => {
+test('Task Board: the Tickets column only for people allowed to see it', async () => {
   const q = '/board?from=2020-01-01&to=2030-12-31';
+  assert.equal((await agent.get(q)).data.tickets, null, 'off until a role allows it, even for Ticket Board users');
+  const colRole = (await admin.post('/admin/roles', { name: 'Ticket column', permissions: ['board.tickets'] })).data.id;
+  const agentRoles = (await admin.get('/admin/users')).data.find(u => u.id === ids.agent).role_ids;
+  await admin.patch(`/admin/users/${ids.agent}`, { role_ids: [...agentRoles, colRole] });
+  const staffRoles = (await admin.get('/admin/users')).data.find(u => u.id === ids.staff).role_ids;
+  await admin.patch(`/admin/users/${ids.staff}`, { role_ids: [...staffRoles, colRole] });
   const r = await agent.get(q);
   assert.equal(r.status, 200);
   assert.ok(Array.isArray(r.data.tickets));
   assert.ok(r.data.tickets.length > 0);
   assert.ok(r.data.tickets.every(t => t.status !== 'solved'));
   assert.equal((await agent.get(q + '&assignee_id=none')).data.tickets.every(t => !t.assignee_id), true);
-  const sb = (await staff.get(q)).data; // everyone on the Task Board sees the column; only Ticket Board users can open tickets
+  const sb = (await staff.get(q)).data; // with the column allowed, only Ticket Board users can open tickets
   assert.ok(Array.isArray(sb.tickets) && sb.can_open_tickets === false && sb.can_convert === false);
 });
 

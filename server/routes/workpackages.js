@@ -205,9 +205,10 @@ r.get('/board', (req, res) => {
   const projectIds = q.project_id ? projectsParam(req, q.project_id) : visibleProjectIds(req, 'wp.view');
   const statuses = all('SELECT id, name, color, board_column, is_closed, position FROM statuses ORDER BY position, id');
   const columns = BOARD_COLUMNS.map(c => ({ ...c, statuses: statuses.filter(st => st.board_column === c.key) }));
-  // helpdesk tickets in a first "Tickets" column: company-wide board only, for everyone who can open the Task Board.
-  // Opening a ticket (the Ticket Board) still needs "Enable Ticket Board"; others see a read-only summary.
-  const tickets = !q.project_id ? boardTickets(req, q.assignee_id) : null;
+  // helpdesk tickets in a first "Tickets" column: company-wide board only, for people allowed to see it
+  // ("See the Tickets column on the Task Board"; administrators always). Opening a ticket (the Ticket Board) still
+  // needs "Enable Ticket Board"; others see a read-only summary.
+  const tickets = !q.project_id && (req.user.is_admin || can(req, 'board.tickets')) ? boardTickets(req, q.assignee_id) : null;
   const can_convert = !!tickets && can(req, 'tickets.edit');
   const can_open_tickets = can(req, 'tickets.view');
   if (!projectIds.length) return res.json({ columns, rows: [], tickets, can_convert, can_open_tickets });

@@ -327,6 +327,9 @@ export default function KanbanBoard({ project }) {
   const sprints = sl.data?.sprints || [];
   const sprintId = sprintParam === 'all' ? null : /^\d+$/.test(sprintParam) ? Number(sprintParam) : (sl.data?.current_id || null);
   const sprint = sprints.find(x => x.id === sprintId) || null;
+  // New tasks from this page go into the sprint on screen, or the current sprint when that one can't take them.
+  const currentSprint = sprints.find(x => x.id === sl.data?.current_id) || null;
+  const addSprint = sprint?.can_add ? sprint : currentSprint?.can_add ? currentSprint : null;
   const waiting = !sprintParam && !sl.data && !sl.error; // the default sprint is not known yet
   const filters = { assignee_id: employee || undefined, requested_by: requester || undefined, project_id: projectId || undefined, version_id: versionId || undefined, type_id: typeId || undefined, location: location || undefined };
   const query = sprintId ? { ...filters, sprint_id: sprintId } : { ...filters, from, to, undated: undated ? undefined : 0 };
@@ -560,7 +563,7 @@ export default function KanbanBoard({ project }) {
       })()}
       {converting && (
         <ConvertTicketModal ticket={converting.ticket} column={converting.col} sprints={sprints}
-          defaultSprint={sprint && sprint.state !== 'ended' ? sprint.id : null} defaultProject={oneProject || null}
+          defaultSprint={addSprint ? addSprint.id : null} defaultProject={oneProject || null}
           onClose={() => setConverting(null)} onCreated={() => { setConverting(null); reload(); }} />
       )}
       {adding && (
@@ -569,12 +572,12 @@ export default function KanbanBoard({ project }) {
             status_id: adding.statuses[0].id,
             assignee_id: employee === 'me' ? user.id : /^\d+$/.test(employee) ? Number(employee) : null,
             ...(sprintId ? {} : { start_date: from, due_date: to }),
-            ...(sprint?.can_add ? { sprint_id: sprint.id } : {}),
+            ...(addSprint ? { sprint_id: addSprint.id } : {}),
           }}
           onClose={() => setAdding(null)} onCreated={() => reload()} />
       )}
       <p className="xs muted" style={{ marginTop: 10 }}>
-        {sprintId ? `Shows the tasks in ${sprint?.name || 'the sprint'}. New tasks added here ${sprint?.can_add ? 'go into this sprint' : 'go to "Not in a sprint" in Sprint Board'}.` : 'Shows work whose dates fall in the selected period.'} Drag a card to another column to change its status. <Link to={project ? `/projects/${project.identifier}/work-packages` : '/work-packages'}>Open the full list</Link>
+        {sprintId ? `Shows the tasks in ${sprint?.name || 'the sprint'}.` : 'Shows work whose dates fall in the selected period.'} {addSprint ? `New tasks added here go into ${addSprint.id === sprint?.id ? 'this sprint' : `the current sprint (${addSprint.name})`}.` : 'New tasks added here go to "Not in a sprint" in Sprint Board.'} Drag a card to another column to change its status. <Link to={project ? `/projects/${project.identifier}/work-packages` : '/work-packages'}>Open the full list</Link>
       </p>
     </div>
   );
