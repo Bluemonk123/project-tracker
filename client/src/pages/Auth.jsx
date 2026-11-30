@@ -28,12 +28,12 @@ function Art({ appName }) {
         <h1>Your projects, sprints and support in one place.</h1>
         <ul className="auth-points">
           <li>Sprint Board and Task Board for delivery</li>
-          <li>Ticket Board with email-to-ticket{supportEmail ? ` (${supportEmail})` : ''}</li>
+          <li>Ticket Board with email-to-ticket{supportEmail ? <> (<b style={{ color: '#fff', fontWeight: 700 }}>{supportEmail}</b>)</> : null}</li>
           <li>Research for requirements and solutions</li>
           <li>Live alerts and team workload</li>
         </ul>
       </div>
-      <div className="xs" style={{ color: 'var(--on-spruce-2)' }}>Bluemonk · DevIT · OxyPC · RenewCircuits</div>
+      <div className="xs" style={{ color: 'var(--on-spruce-2)' }}>Bluemonk Technologies</div>
     </div>
   );
 }
