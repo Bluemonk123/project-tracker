@@ -120,6 +120,44 @@ function UploadModal({ onClose, onDone }) {
   );
 }
 
+// Add a section to a tab; "New tab" picks a project that has no sign-off yet.
+function SectionModal({ tabs, currentTab, onClose, onSaved }) {
+  const { projects } = useApp();
+  const free = projects.filter(p => !tabs.some(t => t.id === p.id) && !p.archived);
+  const [v, setV] = useState({ tab: currentTab ? String(currentTab) : (tabs[0] ? String(tabs[0].id) : 'new'), project_id: '', department: '', hod: '' });
+  const [busy, run] = useAsync();
+  const set = (k) => (e) => setV(x => ({ ...x, [k]: e.target.value }));
+  const isNew = v.tab === 'new';
+  const save = async () => {
+    const pid = Number(isNew ? v.project_id : v.tab);
+    const r = await run(() => api.post('/signoff/sections', { project_id: pid, department: v.department, hod: v.hod }), 'Section added');
+    if (r) onSaved(pid);
+  };
+  return (
+    <Modal title="Add section" onClose={onClose} onSubmit={save}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Add section</button></>}>
+      <div className="form-grid">
+        <Field label="Tab">
+          <select value={v.tab} onChange={set('tab')} required>
+            {tabs.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <option value="new">New Tab…</option>
+          </select>
+        </Field>
+        {isNew ? (
+          <Field label="Project for the new tab" hint={free.length ? null : 'Every project already has a tab.'}>
+            <select value={v.project_id} onChange={set('project_id')} required>
+              <option value="">Choose a project…</option>
+              {free.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </Field>
+        ) : <span />}
+        <Field label="Section name"><input type="text" value={v.department} onChange={set('department')} required placeholder="e.g. Procurement" autoFocus /></Field>
+        <Field label="HOD (optional)"><input type="text" value={v.hod} onChange={set('hod')} placeholder="e.g. Surinder" /></Field>
+      </div>
+    </Modal>
+  );
+}
+
 // Edit one row (or add one to a section): module, subject, review date, who reviewed it and the HOD, each with its status.
 function EditModal({ item, departments, onClose, onSaved }) {
   const isNew = !item.id;
@@ -181,6 +219,7 @@ export default function SignOff() {
   const setParam = (k, v) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const { data, error, loading, reload } = useLoad(() => api.get('/signoff' + qs({ from: f.from || undefined, to: f.to || undefined, reviewer: f.reviewer || undefined, status: f.status || undefined })), [f.from, f.to, f.reviewer, f.status]);
   const [uploading, setUploading] = useState(false);
+  const [addingSection, setAddingSection] = useState(false);
   const [, run] = useAsync();
   const tab = Number(sp.get('project')) || data?.tabs[0]?.id || null;
   const rows = useMemo(() => (data?.rows || []).filter(r => r.project_id === tab), [data, tab]);
@@ -204,8 +243,9 @@ export default function SignOff() {
         </div>
         <span className="spacer" />
         {data?.tabs?.length > 0 && <a className="btn" href={'/api/signoff/export.xlsx' + qs({ from: f.from || undefined, to: f.to || undefined, reviewer: f.reviewer || undefined, status: f.status || undefined })}
-          title="Excel: Project, Module, Subject, Review By (HOD), Review Date, Status. Uses the filters; every project."><Icon name="download" />Export Excel</a>}
-        {data?.can_import && <button type="button" className="btn primary" onClick={() => setUploading(true)}><Icon name="upload" />Upload sign-off sheet</button>}
+          title="Excel: Project, Module, Subject, Review By (HOD), Review Date, Status. Uses the filters; every project."><Icon name="download" />Export Sheet</a>}
+        {data?.can_import && <button type="button" className="btn" onClick={() => setUploading(true)} title="Upload the department-wise sign-off Excel sheet"><Icon name="upload" />Upload Sheet</button>}
+        {data?.can_import && <button type="button" className="btn primary" onClick={() => setAddingSection(true)}><Icon name="plus" />Add Section</button>}
       </div>
       <div className="filterbar" role="group" aria-label="Filters">
         <label className="row" style={{ gap: 6 }}><span className="small muted">From</span><input type="date" value={f.from} onChange={(e) => setParam('from', e.target.value)} /></label>
@@ -281,6 +321,8 @@ export default function SignOff() {
       )}
       {taskPanel.panel}
       {editing && <EditModal item={editing} departments={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {addingSection && <SectionModal tabs={data?.tabs || []} currentTab={tab} onClose={() => setAddingSection(false)}
+        onSaved={(pid) => { setAddingSection(false); setParam('project', String(pid)); reload(); }} />}
       {uploading && <UploadModal onClose={() => setUploading(false)} onDone={(n) => { setUploading(false); reload(); run(async () => {}, `${n} sign-off rows imported`); }} />}
     </div>
   );

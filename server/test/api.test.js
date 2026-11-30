@@ -1326,3 +1326,15 @@ test('statuses are the six board stages', async () => {
   assert.deepEqual(meta.statuses.map(s => s.board_column), ['new', 'design', 'develop', 'testing', 'closed', 'rejected']);
   assert.deepEqual(meta.statuses.filter(s => s.is_closed).map(s => s.name), ['Closed', 'Rejected']);
 });
+
+test('sign-off: add a section to a tab, or a new tab from a project without sign-off', async () => {
+  const p = (await admin.post('/projects', { name: 'Signoff New Tab', identifier: 'SNT' })).data;
+  assert.equal((await admin.post('/signoff/sections', { project_id: p.id, department: 'Procurement', hod: 'Surinder' })).status, 201);
+  let d = (await admin.get('/signoff')).data;
+  assert.ok(d.tabs.some(t => t.id === p.id), 'the project is now a tab');
+  assert.equal(d.departments.find(x => x.project_id === p.id).hod, 'Surinder');
+  assert.equal((await admin.post('/signoff/sections', { project_id: p.id, department: 'procurement' })).status, 400, 'no duplicate section');
+  assert.equal((await admin.post('/signoff/sections', { project_id: p.id, department: 'Warehouse' })).status, 201);
+  d = (await admin.get('/signoff')).data;
+  assert.deepEqual(d.departments.filter(x => x.project_id === p.id).map(x => x.department), ['Procurement', 'Warehouse']);
+});

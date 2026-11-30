@@ -163,6 +163,20 @@ r.post('/signoff', (req, res) => {
   res.status(201).json({ id });
 });
 
+// a new section (department) in a project's tab; a project without sign-off yet becomes a new tab
+r.post('/signoff/sections', (req, res) => {
+  const b = req.body || {};
+  const pid = Number(b.project_id);
+  if (!get('SELECT id FROM projects WHERE id = ?', pid)) fail(400, 'Choose the tab (project).');
+  if (!canEdit(req, pid)) fail(403, 'You cannot change sign-offs in this project.');
+  const name = txt(b.department, 80) || fail(400, 'Enter the section name.');
+  if (get('SELECT 1 AS x FROM signoff_departments WHERE project_id = ? AND lower(department) = lower(?)', pid, name)
+    || get('SELECT 1 AS x FROM signoff_items WHERE project_id = ? AND lower(department) = lower(?)', pid, name)) fail(400, `This tab already has a section called ${name}.`);
+  run(`INSERT INTO signoff_departments(project_id, department, hod, position)
+       VALUES(?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM signoff_departments WHERE project_id = ?))`, pid, name, txt(b.hod, 200), pid);
+  res.status(201).json({ ok: true });
+});
+
 // administrators: link rows to the tasks made from the sheets (also done after every import)
 r.post('/signoff/link-tasks', (req, res) => {
   if (!req.user.is_admin) fail(403, 'Only administrators can do this.');
