@@ -148,7 +148,7 @@ const TABS = [
   { key: 'ended', label: 'Completed sprints', q: { sprint_state: 'ended' }, status: 'all' },
   { key: 'all', label: 'All tasks', q: {}, status: 'open' },
 ];
-const FILTERS = ['q', 'project_id', 'version_id', 'type_id', 'assignee_id', 'priority_id', 'location', 'stage', 'status'];
+const FILTERS = ['q', 'project_id', 'type_id', 'assignee_id', 'priority_id', 'stage', 'status'];
 const dragIds = (e) => { const p = e.dataTransfer.getData('text/plain'); return p.startsWith('tasks:') ? p.slice(6).split(',').map(Number).filter(Boolean) : []; };
 
 // Teams view: each person's load in the chosen sprint (or the running sprints)
@@ -309,25 +309,22 @@ export default function SprintPlanning() {
           <button type="button" role="tab" aria-selected={view !== 'teams'} className={view !== 'teams' ? 'active' : ''} onClick={() => setParams({ view: '' })}>Tasks</button>
           <button type="button" role="tab" aria-selected={view === 'teams'} className={view === 'teams' ? 'active' : ''} onClick={() => setParams({ view: 'teams' })}>Teams</button>
         </div>
-        {me?.canUploadTasks !== false && <button type="button" className="btn sm" onClick={() => setModal({ upload: true })} title="Add many tasks at once from a CSV or Excel file"><Icon name="upload" />Upload tasks</button>}
-        <a className="btn sm" href={exportUrl} title={filtered ? 'Download the tasks in this list that match the filters' : 'Download the tasks in this list'}><Icon name="download" />Export CSV</a>
+        {me?.canUploadTasks !== false && <button type="button" className="btn sm" onClick={() => setModal({ upload: true })} title="Upload tasks (CSV or Excel)" aria-label="Upload tasks"><Icon name="upload" /></button>}
+        <a className="btn sm" href={exportUrl} title={filtered ? 'Export CSV: the tasks in this list that match the filters' : 'Export CSV: the tasks in this list'} aria-label="Export CSV"><Icon name="download" /></a>
         <Link className="btn sm" to="/work-packages" title="Every task, in one list"><Icon name="list" />All Tasks</Link>
         {sl.data?.can_create && <button type="button" className="btn primary" onClick={() => setModal({ taskIds: selected })}><Icon name="plus" />New sprint{selected.length ? ` with ${selected.length} task${selected.length > 1 ? 's' : ''}` : ''}</button>}
       </div>
 
       <div className="filterbar sp-filters" role="group" aria-label="Filters">
+        {view !== 'teams' && <>
+        <input className="sp-find" type="search" placeholder="Subject or ID" defaultValue={f.q || ''} aria-label="Find" key={f.q || ''}
+          onKeyDown={(e) => { if (e.key === 'Enter') setParam('q', e.target.value.trim()); }}
+          onBlur={(e) => { if ((e.target.value.trim() || undefined) !== f.q) setParam('q', e.target.value.trim()); }} />
+        </>}
         <ProjectMultiSelect value={projectIds} onChange={(ids) => setParam('project_id', ids.join(','))} />
         <SprintPicker sprints={sprints} value={sprintFilter} currentId={sl.data?.current_id} noneLabel="Any sprint" withProject={projectIds.length !== 1}
           onChange={(id) => setParams({ sprint: id ? String(id) : '', tab: '' })} />
         {view !== 'teams' && <>
-        <select value={oneProject ? f.version_id || '' : ''} onChange={(e) => setParam('version_id', e.target.value)} aria-label="Version" disabled={!oneProject} title={oneProject ? 'Version' : 'Choose one project to pick one of its versions'}>
-          <option value="">{oneProject ? 'Version' : 'Version'}</option>
-          {oneProject && <option value="none">No version</option>}
-          {versions.map(v => <option key={v.id} value={v.id}>{v.name}{v.status === 'closed' ? ' (closed)' : ''}</option>)}
-        </select>
-        <input type="search" placeholder="Subject or ID" defaultValue={f.q || ''} aria-label="Find" key={f.q || ''}
-          onKeyDown={(e) => { if (e.key === 'Enter') setParam('q', e.target.value.trim()); }}
-          onBlur={(e) => { if ((e.target.value.trim() || undefined) !== f.q) setParam('q', e.target.value.trim()); }} />
         <select value={f.type_id || ''} onChange={(e) => setParam('type_id', e.target.value)} aria-label="Type">
           <option value="">Type</option>{meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
@@ -337,9 +334,6 @@ export default function SprintPlanning() {
         </select>
         <select value={f.priority_id || ''} onChange={(e) => setParam('priority_id', e.target.value)} aria-label="Priority">
           <option value="">Priority</option>{[...meta.priorities].reverse().map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <select value={f.location || ''} onChange={(e) => setParam('location', e.target.value)} aria-label="Location">
-          <option value="">Location</option>{Object.entries(LOCATIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="none">Not set</option>
         </select>
         <select value={f.stage || ''} onChange={(e) => setParam('stage', e.target.value)} aria-label="Stage">
           <option value="">Stage</option>
@@ -507,8 +501,7 @@ function SprintGroup({ s, open, onToggle, focused, tasks, over, isAdmin, withPro
         </MoreMenu>
       </div>
       <div className="sp-sprint-meta xs muted">
-        <span>{withProject && s.project_name ? <><b className="soft">{s.project_name}</b> · </> : null}{s.version_name ? <>Version <b className="soft">{s.version_name}</b> · </> : null}{sprintWhen(s)}</span>
-        <span>{s.done}/{s.total} done · {fmtHours(est)} est.</span>
+        <span>{s.done}/{s.total} done · {fmtHours(est)} est. · {sprintWhen(s)}</span>
       </div>
       {open && s.state === 'planned' && s.can_manage && <div className="sp-sched-row"><SprintSchedule s={s} onChanged={onChanged} /></div>}
       {open && s.goal && <div className="sp-goal small">{s.goal}</div>}
