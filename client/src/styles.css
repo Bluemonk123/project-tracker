@@ -1605,3 +1605,6 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .rm-item:not(.on) .rm-label { color: var(--ink-2); }
 .rm-hint { font-size: 11.5px; color: var(--ink-3, #8a94a3); line-height: 1.3; }
 .rm-danger { margin-left: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #B42318; background: #FEE4E2; border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
+.rm-tools { flex-wrap: nowrap; }
+.rm-tools .rm-name { flex: 0 1 240px; min-width: 140px; width: auto; font-weight: 600; }
+@media (max-width: 720px) { .rm-tools { flex-wrap: wrap; } .rm-tools .rm-name { flex-basis: 100%; } }

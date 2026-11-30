@@ -237,12 +237,8 @@ function RoleModal({ role, roles = [], scope, catalogue, onClose, onSaved }) {
   return (
     <Modal title={role ? `Edit role: ${role.name}` : 'New role'} wide="xl" onClose={onClose} onSubmit={save}
       footer={<><span className="small muted rm-count">{has.size} of {total} permissions</span><span className="spacer" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Save role</button></>}>
-      <div className="form-grid">
-        <Field label="Role name"><input type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required placeholder="e.g. Business analyst" /></Field>
-        <Field label="Description"><input type="text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What people with this role do" /></Field>
-      </div>
-      <p className="xs muted" style={{ margin: '2px 0 8px' }}>Someone with several roles gets every permission that <b>any</b> of their roles allows. Unticking here doesn't take away what another of their roles gives.</p>
       <div className="rm-tools">
+        <input type="text" className="rm-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required placeholder="Role name, e.g. Business analyst" aria-label="Role name" />
         <label className="rm-search"><Icon name="search" size={15} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a permission" aria-label="Find a permission" /></label>
         <select value="" onChange={(e) => copyFrom(e.target.value)} aria-label="Copy permissions from another role">
           <option value="">Copy from role…</option>
@@ -250,6 +246,7 @@ function RoleModal({ role, roles = [], scope, catalogue, onClose, onSaved }) {
         </select>
         <button type="button" className="btn sm ghost" onClick={() => setPerms(new Set())} disabled={!has.size}>Clear all</button>
       </div>
+      <p className="xs muted" style={{ margin: '6px 0 0' }}>Someone with several roles gets every permission that <b>any</b> of their roles allows. Unticking here doesn't take away what another of their roles gives.</p>
       {layout.map(sec => {
         const groups = sec.groups.map(g => ({ ...g, shown: g.items.filter(match) })).filter(g => g.shown.length);
         if (!groups.length) return null;
