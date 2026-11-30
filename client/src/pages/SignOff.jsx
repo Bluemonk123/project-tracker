@@ -1,14 +1,14 @@
 // Sign-off: department-wise UAT sign-off, project by project (tabs). Each row: module, subject (what was found),
 // review date, reviewed by and HOD, each with a status: tick (ok) or question mark (pending). Filters: date range,
 // reviewer, status. The Excel sign-off sheets can be uploaded (one sheet per department; re-uploading replaces it).
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import Icon from '../components/Icon.jsx';
 import { Loading, ErrorBox, Empty, Modal, Field, useAsync, confirmDialog } from '../components/ui.jsx';
 import { fmtDate } from '../lib/format.js';
-import WpDetail from './WpDetail.jsx';
+import { useTaskPanel } from '../components/TaskPanel.jsx';
 import { sprintCode } from './SprintPlanning.jsx';
 
 const isOk = (remark) => /^\s*ok\b/i.test(String(remark || ''));
@@ -189,13 +189,8 @@ export default function SignOff() {
   const hodOf = (d) => deptInfo.find(x => x.department === d)?.hod || rows.find(r => r.department === d && r.hod)?.hod || null;
   const tabInfo = data?.tabs?.find(t => t.id === tab);
   const [editing, setEditing] = useState(null);
-  const taskOpen = Number(sp.get('task')) || null; // a linked task, open in the side panel
-  const openTask = (id) => setParam('task', String(id));
-  useEffect(() => {
-    if (!taskOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-backdrop, .modal-wrap')) setParam('task', ''); };
-    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
-  }, [taskOpen]); // eslint-disable-line react-hooks/exhaustive-deps // a row, or { project_id, department } for a new one
+  const taskPanel = useTaskPanel(() => reload()); // a linked task, open in the side panel
+  const openTask = taskPanel.open;
   const toggle = async (r, k) => { if (await run(() => api.patch(`/signoff/${r.id}`, { [k]: r[k] === 'ok' ? 'pending' : 'ok' }), null)) reload(); };
   const remove = async (r) => { if (await confirmDialog({ message: `Remove “${r.module}” from the sign-off?`, confirmLabel: 'Remove', danger: true }) && await run(() => api.del(`/signoff/${r.id}`), 'Removed')) reload(); };
   const filtered = f.from || f.to || f.reviewer || f.status;
@@ -284,13 +279,7 @@ export default function SignOff() {
           <p className="xs muted"><Icon name="check" size={12} /> = OK, ? = pending. Click a mark to change it (people who can edit the project).</p>
         </>
       )}
-      {taskOpen && (
-        <div className="tk-drawer-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) setParam('task', ''); }}>
-          <div className="tk-drawer so-drawer" role="dialog" aria-label="Task">
-            <WpDetail wpId={taskOpen} embedded onClose={() => setParam('task', '')} onChanged={reload} />
-          </div>
-        </div>
-      )}
+      {taskPanel.panel}
       {editing && <EditModal item={editing} departments={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {uploading && <UploadModal onClose={() => setUploading(false)} onDone={(n) => { setUploading(false); reload(); run(async () => {}, `${n} sign-off rows imported`); }} />}
     </div>

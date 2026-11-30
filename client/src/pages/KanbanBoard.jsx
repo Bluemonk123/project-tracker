@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import Icon from '../components/Icon.jsx';
 import { Loading, ErrorBox, Avatar, useAsync, Modal } from '../components/ui.jsx';
 import NewWpModal from './NewWpModal.jsx';
+import { useTaskPanel, TaskOpenProvider, useOpenTask } from '../components/TaskPanel.jsx';
 import RaiseTicketModal from './tickets/RaiseTicketModal.jsx';
 import { SlaBadge } from './tickets/common.jsx';
 import TicketScreen from './tickets/TicketScreen.jsx';
@@ -106,12 +107,12 @@ function SprintSelect({ w, sprints, onSprint }) {
 }
 
 function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
-  const nav = useNavigate();
+  const openTask = useOpenTask();
   const age = ageing(w);
   const overdue = !w.is_closed && w.due_date && w.due_date < today();
   return (
     <article className={`kbx-card${overdue ? ' overdue' : ''}`} style={{ '--pc': w.project_color }} role="link" tabIndex={0} aria-label={`${w.key} ${w.subject}`}
-      onClick={() => nav(`/wp/${w.id}`)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) nav(`/wp/${w.id}`); }}>
+      onClick={() => openTask(w.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openTask(w.id); }}>
       <div className="kbx-top">
         <span className="kbx-proj ellipsis">{w.project_name} · {w.key}</span>
         <StageSelect w={w} columns={columns} onMove={onMove} />
@@ -200,7 +201,7 @@ function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSpri
 }
 
 function Card({ w, onDragStart, onDragEnd, dragging }) {
-  const nav = useNavigate();
+  const openTask = useOpenTask();
   const overdue = !w.is_closed && w.due_date && w.due_date < today();
   const dates = cardDates(w);
   const est = w.estimated_hours || 0, spent = w.spent_hours || 0;
@@ -210,7 +211,7 @@ dates && `Dates ${dates}${overdue ? ' (overdue)' : ''}`, `Logged ${hrs(spent)} o
   return (
     <article className={`kb-card${dragging ? ' dragging' : ''}${overdue ? ' overdue' : ''}`} style={{ '--tc': w.type_color }} title={tip}
       draggable={w.can_edit} tabIndex={0} role="link" aria-label={`${w.key} ${w.subject}`}
-      onClick={() => nav(`/wp/${w.id}`)} onKeyDown={(e) => { if (e.key === 'Enter') nav(`/wp/${w.id}`); }}
+      onClick={() => openTask(w.id)} onKeyDown={(e) => { if (e.key === 'Enter') openTask(w.id); }}
       onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(w.id)); e.dataTransfer.effectAllowed = 'move'; onDragStart(w.id); }}
       onDragEnd={onDragEnd}>
       <div className="kb-top">
@@ -334,6 +335,7 @@ export default function KanbanBoard({ project }) {
   const filters = { assignee_id: employee || undefined, requested_by: requester || undefined, project_id: projectId || undefined, version_id: versionId || undefined, type_id: typeId || undefined, location: location || undefined };
   const query = sprintId ? { ...filters, sprint_id: sprintId } : { ...filters, from, to, undated: undated ? undefined : 0 };
   const { data, error, loading, reload, setData } = useLoad(() => (waiting ? null : api.get('/board' + qs(query))), [JSON.stringify(query), waiting]);
+  const taskPanel = useTaskPanel(() => reload());
   useEffect(() => { // refresh when a ticket or task is raised from the top bar
     const again = () => reload();
     window.addEventListener('pt-wp-created', again);
@@ -387,6 +389,7 @@ export default function KanbanBoard({ project }) {
   const canCreateIn = project ? project.permissions.includes('wp.create') : projects.length > 0;
 
   return (
+    <TaskOpenProvider value={taskPanel.open}>
     <div className={`content wide kb${dense ? ' dense' : ''}`}>
       <div className="kb-head">
         <div className="kb-titlebar">
@@ -579,6 +582,8 @@ export default function KanbanBoard({ project }) {
       <p className="xs muted" style={{ marginTop: 10 }}>
         {sprintId ? `Shows the tasks in ${sprint?.name || 'the sprint'}.` : 'Shows work whose dates fall in the selected period.'} {addSprint ? `New tasks added here go into ${addSprint.id === sprint?.id ? 'this sprint' : `the current sprint (${addSprint.name})`}.` : 'New tasks added here go to "Not in a sprint" in Sprint Board.'} Drag a card to another column to change its status. <Link to={project ? `/projects/${project.identifier}/work-packages` : '/work-packages'}>Open the full list</Link>
       </p>
+      {taskPanel.panel}
     </div>
+    </TaskOpenProvider>
   );
 }

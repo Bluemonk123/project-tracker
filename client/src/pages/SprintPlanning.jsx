@@ -1,6 +1,7 @@
 // Sprint Planning: every task in one place, by sprint: current, future and completed sprints, and the tasks
 // not in any sprint yet ("unpicked"). Each sprint belongs to a project and, optionally, one of its versions.
 // Pick tasks into a sprint by selecting them and adding, or by dragging them onto a sprint.
+import { useTaskPanel, TaskOpenProvider, TaskLink } from '../components/TaskPanel.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
@@ -261,6 +262,7 @@ export default function SprintPlanning() {
 
   const rows = up.data?.rows || [];
   const reloadAll = () => { up.reload(); sl.reload(); st.reload(); counts.reload(); setSelected([]); };
+  const taskPanel = useTaskPanel(() => { up.reload(); sl.reload(); st.reload(); counts.reload(); });
   const setParams = (changes) => {
     const n = new URLSearchParams(sp);
     for (const [k, v] of Object.entries(changes)) { if (!v) n.delete(k); else n.set(k, v); }
@@ -298,6 +300,7 @@ export default function SprintPlanning() {
   const sprintGroups = [['current', live.filter(s => s.state === 'current')], ['planned', live.filter(s => s.state === 'planned')]];
 
   return (
+    <TaskOpenProvider value={taskPanel.open}>
     <div className="content wide sp-page">
       <div className="page-head row wrap" style={{ marginBottom: 12 }}>
         <div className="sp-head-title">
@@ -406,7 +409,7 @@ export default function SprintPlanning() {
                     <td><Key k={r.key} color={r.project_color} /></td>
                     <td><TypeLabel name={r.type_name} color={r.type_color} /></td>
                     <td className="subject">
-                      <Link to={`/wp/${r.id}`} className="ellipsis" style={{ color: 'var(--ink)' }} title={r.subject}>{r.subject}</Link>
+                      <TaskLink id={r.id} className="ellipsis" style={{ color: 'var(--ink)' }} title={r.subject}>{r.subject}</TaskLink>
                       <div className="xs muted ellipsis">{r.project_name}{r.module ? <> · <span className="wl-module">{r.module}</span></> : null}</div>
                     </td>
                     <td>{r.sprint_id
@@ -476,7 +479,9 @@ export default function SprintPlanning() {
       )}
       {modal?.end && <EndModal s={modal.end} open={(bySprint.get(modal.end.id) || []).filter(t => !t.is_closed).length} others={live.filter(x => x.id !== modal.end.id && modal.end.project_ids.every(pid => x.project_ids.includes(pid)))}
         onClose={() => setModal(null)} onDone={() => { setModal(null); reloadAll(); }} />}
+      {taskPanel.panel}
     </div>
+    </TaskOpenProvider>
   );
 }
 
@@ -512,7 +517,7 @@ function SprintGroup({ s, open, onToggle, focused, tasks, over, isAdmin, withPro
           {tasks.map(t => (
             <li key={t.id} draggable={canMoveOut} onDragStart={(e) => onDragTask(e, t.id)} className={t.is_closed ? 'done' : ''}>
               <Key k={t.key} color={t.project_color} />
-              <Link to={`/wp/${t.id}`} className="ellipsis grow" title={t.subject}>{t.subject}</Link>
+              <TaskLink id={t.id} className="ellipsis grow" title={t.subject}>{t.subject}</TaskLink>
               <span className="sp-stage" title={t.status_name}>{STAGE_NAME[t.board_column] || t.status_name}</span>
               {canMoveOut && <button type="button" className="btn icon xs ghost" onClick={() => onRemove(t)} title="Take out of the sprint" aria-label={`Take ${t.key} out of ${s.name}`}><Icon name="x" size={14} /></button>}
             </li>
