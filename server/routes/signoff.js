@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import { get, all, run, tx } from '../db.js';
 import { fail, can, visibleProjectIds } from '../access.js';
+import { reportXlsx } from '../xlsx.js';
 
 const r = Router();
 const STATUS = new Set(['ok', 'pending']);
@@ -13,10 +14,12 @@ const canEdit = (req, pid) => !!req.user.is_admin || can(req, 'project.edit', pi
 const day = (v) => (v == null || v === '' ? null : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : fail(400, 'Dates must look like 2026-11-27.'));
 const txt = (v, max) => (v == null ? null : String(v).trim().slice(0, max) || null);
 
-r.get('/signoff', (req, res) => {
+// the rows the page shows, with its filters (and ?project_id= for one project)
+function filtered(req) {
   const visible = visibleProjectIds(req, 'project.view');
   const q = req.query;
   const where = [`s.project_id IN (${visible.length ? visible.join(',') : 'NULL'})`]; const params = [];
+  if (q.project_id) { where.push('s.project_id = ?'); params.push(Number(q.project_id)); }
   if (q.from) { where.push('s.review_date >= ?'); params.push(day(q.from)); }
   if (q.to) { where.push('s.review_date <= ?'); params.push(day(q.to)); }
   if (q.reviewer) { where.push("(',' || lower(replace(COALESCE(s.reviewed_by, ''), ', ', ',')) || ',') LIKE ?"); params.push(`%,${String(q.reviewer).toLowerCase()},%`); }
@@ -26,6 +29,11 @@ r.get('/signoff', (req, res) => {
   const rows = all(`SELECT s.*, p.name AS project_name, p.identifier AS project_identifier, p.color AS project_color FROM signoff_items s
                     JOIN projects p ON p.id = s.project_id WHERE ${where.join(' AND ')} ORDER BY p.name COLLATE NOCASE, s.department, s.position, s.id`, ...params)
     .map(x => ({ ...x, can_edit: canEdit(req, x.project_id) }));
+  return { rows, visible };
+}
+
+r.get('/signoff', (req, res) => {
+  const { rows, visible } = filtered(req);
   // tabs: every project that has rows (whatever the filters), with its count
   const tabs = all(`SELECT p.id, p.name, p.identifier, p.color, COUNT(s.id) AS total, SUM(s.reviewer_status = 'ok') AS reviewer_ok, SUM(s.hod_status = 'ok') AS hod_ok
                     FROM signoff_items s JOIN projects p ON p.id = s.project_id WHERE s.project_id IN (${visible.length ? visible.join(',') : 'NULL'})
@@ -33,6 +41,27 @@ r.get('/signoff', (req, res) => {
   const reviewers = [...new Set(all(`SELECT DISTINCT reviewed_by FROM signoff_items WHERE project_id IN (${visible.length ? visible.join(',') : 'NULL'})`)
     .flatMap(x => String(x.reviewed_by || '').split(',').map(s => s.trim()).filter(Boolean)))].sort((a, b) => a.localeCompare(b));
   res.json({ rows, tabs, reviewers, can_import: !!req.user.is_admin || visibleProjectIds(req, 'project.edit').length > 0 });
+});
+
+// Excel export: Project (merged down its rows, centred), Module, Subject, Review By (the HOD), Review Date,
+// Status (Open / Closed, coloured). Status follows the review: OK = Closed, pending = Open.
+r.get('/signoff/export.xlsx', (req, res) => {
+  const { rows } = filtered(req);
+  const dmy = (d) => (d ? `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}` : '');
+  const out = []; const merges = [];
+  let start = 0;
+  rows.forEach((x, i) => {
+    const closed = x.reviewer_status === 'ok';
+    out.push([{ v: x.project_name, s: 'merge' }, { v: x.module || '' }, { v: x.subject || '' }, { v: x.hod || '' }, { v: dmy(x.review_date), s: 'center' }, { v: closed ? 'Closed' : 'Open', s: closed ? 'ok' : 'bad' }]);
+    const last = i === rows.length - 1 || rows[i + 1].project_id !== x.project_id;
+    if (last) { if (i > start) merges.push(`A${start + 2}:A${i + 2}`); start = i + 1; }
+  });
+  const file = reportXlsx({ sheetName: 'Sign-off', merges, rows: out, columns: [
+    { title: 'Project', width: 20 }, { title: 'Module', width: 26 }, { title: 'Subject', width: 70 },
+    { title: 'Review By', width: 18 }, { title: 'Review Date', width: 14 }, { title: 'Status', width: 11 }] });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="signoff-${new Date().toISOString().slice(0, 10)}.xlsx"`);
+  res.send(file);
 });
 
 // Import the parsed sheets (the page reads the Excel file): each project + department is replaced by the new rows.

@@ -1275,3 +1275,17 @@ test('sign-off: import a sheet, filter, tick, and who may change it', async () =
   assert.equal((await outsider.patch(`/signoff/${d.rows[0].id}`, { reviewer_status: 'ok' })).status, 403);
   assert.equal((await outsider.post('/signoff/import', { sheets: [{ project_id: ids.project, rows: [] }] })).status, 403);
 });
+
+test('sign-off export: an Excel file with the project merged down its rows', async () => {
+  await admin.post('/signoff/import', { sheets: [{ project_id: ids.project, department: 'Export', hod: 'Hema', rows: [
+    { module: 'A', subject: 'first', reviewer_status: 'ok', review_date: '2026-11-27' }, { module: 'B', subject: 'second' }] }] });
+  const r = await admin.get('/signoff/export.xlsx');
+  assert.equal(r.status, 200);
+  assert.ok(String(r.data).startsWith('PK'), 'a zip (xlsx) file');
+  const { reportXlsx } = await import('../xlsx.js');
+  const buf = reportXlsx({ columns: [{ title: 'Project' }, { title: 'Status' }], rows: [[{ v: 'P', s: 'merge' }, { v: 'Closed', s: 'ok' }], [{ v: 'P', s: 'merge' }, { v: 'Open', s: 'bad' }]], merges: ['A2:A3'] });
+  const { default: readXlsxFile } = await import('read-excel-file/node');
+  const sheets = await readXlsxFile(buf);
+  assert.deepEqual(sheets[0].data[0], ['Project', 'Status']);
+  assert.equal(sheets[0].data[1][1], 'Closed');
+});

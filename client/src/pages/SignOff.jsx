@@ -149,6 +149,8 @@ export default function SignOff() {
           <p className="small muted" style={{ margin: '4px 0 0' }}>Department-wise UAT sign-off by project: what each department checked, who reviewed it, and the HOD's approval.</p>
         </div>
         <span className="spacer" />
+        {data?.tabs?.length > 0 && <a className="btn" href={'/api/signoff/export.xlsx' + qs({ from: f.from || undefined, to: f.to || undefined, reviewer: f.reviewer || undefined, status: f.status || undefined })}
+          title="Excel: Project, Module, Subject, Review By (HOD), Review Date, Status. Uses the filters; every project."><Icon name="download" />Export Excel</a>}
         {data?.can_import && <button type="button" className="btn primary" onClick={() => setUploading(true)}><Icon name="upload" />Upload sign-off sheet</button>}
       </div>
       <div className="filterbar" role="group" aria-label="Filters">
