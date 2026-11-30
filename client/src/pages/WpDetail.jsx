@@ -329,11 +329,6 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
               <option value="">Location…</option>
               {Object.entries(LOCATIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
-            <select className="wp-head-select" value={wp.board_column || ''} disabled={!can.edit} aria-label="Stage" title="Stage on the Task Board"
-              style={{ '--sc': STAGES.concat({ key: 'rejected', color: '#C25B6B' }).find(x => x.key === wp.board_column)?.color }}
-              onChange={(e) => { const st = meta.statuses.filter(x => x.board_column === e.target.value).sort((a, b) => a.position - b.position)[0]; if (st) update({ status_id: st.id }); }}>
-              {STAGES.map(st => <option key={st.key} value={st.key} disabled={!meta.statuses.some(x => x.board_column === st.key)}>{st.name}</option>)}
-            </select>
             {(() => {
               // anyone who can see the task can change its sprint; an ended sprint is locked (administrators only)
               const locked = !isAdmin && wp.sprint_state === 'ended';

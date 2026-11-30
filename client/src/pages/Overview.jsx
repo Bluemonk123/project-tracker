@@ -18,7 +18,7 @@ export function WorkloadTable({ projectId, teamId }) {
     <div className="table-wrap">
       <table className="table">
         <thead><tr>
-          <th>Person</th><th>Open work</th><th className="num">In progress</th><th className="num">Overdue</th><th className="num">Due in 7 days</th>
+          <th>Person</th><th>Open work</th><th className="num">In Develop</th><th className="num">Overdue</th><th className="num">Due in 7 days</th>
           <th className="num hide-sm">High priority</th><th className="num">Remaining estimate</th><th className="num">Logged this week</th>
         </tr></thead>
         <tbody>

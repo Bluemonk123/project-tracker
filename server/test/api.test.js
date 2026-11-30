@@ -93,8 +93,8 @@ test('projects, members and visibility', async () => {
 
 test('work packages: create, edit rules, journal, relations', async () => {
   const meta = (await admin.get('/meta')).data;
-  const inProgress = meta.statuses.find(s => s.name === 'In progress').id;
-  const done = meta.statuses.find(s => s.name === 'Done').id;
+  const inProgress = meta.statuses.find(s => s.name === 'In Develop').id;
+  const done = meta.statuses.find(s => s.name === 'Closed').id;
   const req = meta.types.find(t => t.name === 'Requirement').id;
   let r = await admin.post('/work-packages', { project_id: ids.project, subject: 'Login requirement', type_id: req, version_id: ids.version });
   assert.equal(r.status, 201, JSON.stringify(r.data)); ids.reqWp = r.data.id;
@@ -285,14 +285,14 @@ test('short key is generated from the project name when not given', async () => 
 test('kanban board: columns, date range, employee and project filters', async () => {
   const meta = (await admin.get('/meta')).data;
   const byName = (n) => meta.statuses.find(s => s.name === n);
-  assert.ok(byName('In design') && byName('In testing'), 'new statuses exist');
-  assert.equal(byName('In design').board_column, 'design');
-  assert.equal(byName('In testing').board_column, 'testing');
-  assert.equal(byName('Done').board_column, 'closed');
+  assert.ok(byName('In Design') && byName('In Testing'), 'new statuses exist');
+  assert.equal(byName('In Design').board_column, 'design');
+  assert.equal(byName('In Testing').board_column, 'testing');
+  assert.equal(byName('Closed').board_column, 'closed');
   const p = (await admin.post('/projects', { name: 'Board Test', identifier: 'BRD' })).data;
   await admin.post(`/projects/${p.id}/members`, { user_id: ids.dev, role_id: ids.devRole });
   const mk = (b) => admin.post('/work-packages', { project_id: p.id, ...b }).then(r => r.data);
-  const inWeek = await mk({ subject: 'In week', start_date: '2026-09-07', due_date: '2026-09-09', assignee_id: ids.dev, status_id: byName('In design').id });
+  const inWeek = await mk({ subject: 'In week', start_date: '2026-09-07', due_date: '2026-09-09', assignee_id: ids.dev, status_id: byName('In Design').id });
   const nextWeek = await mk({ subject: 'Next week', start_date: '2026-09-15', due_date: '2026-09-16' });
   const spanning = await mk({ subject: 'Spans the week', start_date: '2026-08-01', due_date: '2026-10-30' });
   const undated = await mk({ subject: 'No dates' });
@@ -399,7 +399,7 @@ test('stages: designer, developer and tester get the task as it moves', async ()
   const p = (await admin.post('/projects', { name: 'Stage Test', identifier: 'STG' })).data;
   await admin.post(`/projects/${p.id}/members`, { user_id: ids.dev, role_id: ids.devRole });
   // starts in design with no assignee: goes to the designer (admin here)
-  let r = await admin.post('/work-packages', { project_id: p.id, subject: 'Login screen', status_id: st('In design'),
+  let r = await admin.post('/work-packages', { project_id: p.id, subject: 'Login screen', status_id: st('In Design'),
     designer_id: (await admin.get('/auth/me')).data.user.id, developer_id: ids.dev, tester_id: t.id });
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const wp = r.data;
@@ -407,16 +407,16 @@ test('stages: designer, developer and tester get the task as it moves', async ()
   assert.equal(wp.tester_name, 'Tess Tester');
   assert.ok((await tester.get('/projects')).data.some(x => x.id === p.id), 'tester was added to the project');
   // to develop: the developer gets it and is notified
-  r = await admin.patch(`/work-packages/${wp.id}`, { status_id: st('In progress') });
+  r = await admin.patch(`/work-packages/${wp.id}`, { status_id: st('In Develop') });
   assert.equal(r.data.assignee_id, ids.dev);
   // the developer (edit own only) moves it to testing: tester gets it
-  r = await dev.patch(`/work-packages/${wp.id}`, { status_id: st('In testing') });
+  r = await dev.patch(`/work-packages/${wp.id}`, { status_id: st('In Testing') });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.assignee_id, t.id);
   const n = (await tester.get('/notifications?unread=1')).data;
   assert.ok(n.some(x => x.wp_id === wp.id && /In Testing/.test(x.message)), JSON.stringify(n));
   // an explicit assignee in the same change wins
-  r = await admin.patch(`/work-packages/${wp.id}`, { status_id: st('In progress'), assignee_id: null });
+  r = await admin.patch(`/work-packages/${wp.id}`, { status_id: st('In Develop'), assignee_id: null });
   assert.equal(r.data.assignee_id, null);
   // changing the person of the current stage hands it over when it was unassigned
   r = await admin.patch(`/work-packages/${wp.id}`, { developer_id: t.id });
@@ -1318,4 +1318,11 @@ test('sign-off links: tasks made from a sheet are linked; links can be set by ta
   assert.equal((await admin.patch(`/signoff/${other.id}`, { task_keys: 'NOPE-999' })).status, 400);
   rows = (await admin.get('/signoff')).data.rows;
   assert.equal(rows.find(x => x.id === other.id).tasks[0].key, `${proj.identifier}-${t.number}`);
+});
+
+test('statuses are the six board stages', async () => {
+  const meta = (await admin.get('/meta')).data;
+  assert.deepEqual(meta.statuses.map(s => s.name), ['New', 'In Design', 'In Develop', 'In Testing', 'Closed', 'Rejected']);
+  assert.deepEqual(meta.statuses.map(s => s.board_column), ['new', 'design', 'develop', 'testing', 'closed', 'rejected']);
+  assert.deepEqual(meta.statuses.filter(s => s.is_closed).map(s => s.name), ['Closed', 'Rejected']);
 });

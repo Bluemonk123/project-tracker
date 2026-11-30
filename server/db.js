@@ -671,6 +671,41 @@ function migrate() {
                     MIN(sheet), MIN(id) FROM signoff_items s GROUP BY project_id, department`);
     setSetting('migration_signoff_departments_v1', '1');
   }
+  // Statuses = the six board stages: New, In Design, In Develop, In Testing, Closed, Rejected. Every other status is
+  // merged into the stage it belonged to (tasks and their history follow), so there is one list everywhere.
+  if (!getSetting('migration_statuses_six_v1')) {
+    tx(() => {
+      const SIX = [
+        ['new', 'New', '#8FD9C4', ['New'], 0, 1, 0], ['design', 'In Design', '#B79BDB', ['In design', 'In Design'], 0, 0, null],
+        ['develop', 'In Develop', '#5BC8DE', ['In progress', 'In Develop'], 0, 0, null], ['testing', 'In Testing', '#F39219', ['In testing', 'In Testing'], 0, 0, null],
+        ['closed', 'Closed', '#7D8796', ['Done', 'Closed'], 1, 0, 100], ['rejected', 'Rejected', '#C25B6B', ['Rejected'], 1, 0, null],
+      ];
+      const map = new Map(); const keep = new Set();
+      SIX.forEach(([col, name, color, prefer, closed, def, ratio], i) => {
+        const inCol = all('SELECT id, name FROM statuses WHERE board_column = ? ORDER BY position, id', col);
+        let k = prefer.map(n => inCol.find(s => s.name === n)).find(Boolean) || inCol[0];
+        if (!k) k = { id: run('INSERT INTO statuses(name, color, is_closed, is_default, done_ratio, board_column, position) VALUES(?,?,?,?,?,?,?)', name, color, closed, def, ratio, col, i).id };
+        run('UPDATE statuses SET name = ?, color = ?, is_closed = ?, is_default = ?, done_ratio = ?, position = ? WHERE id = ?', name, color, closed, def, ratio, i, k.id);
+        keep.add(k.id);
+        for (const s of inCol) if (s.id !== k.id) map.set(s.id, k.id);
+      });
+      // statuses outside the six columns (none expected): closed ones to Closed, open ones to In Develop
+      const closedId = [...keep].find(id => get('SELECT board_column FROM statuses WHERE id = ?', id).board_column === 'closed');
+      const devId = [...keep].find(id => get('SELECT board_column FROM statuses WHERE id = ?', id).board_column === 'develop');
+      for (const s of all('SELECT id, is_closed FROM statuses')) if (!keep.has(s.id) && !map.has(s.id)) map.set(s.id, s.is_closed ? closedId : devId);
+      for (const [from, to] of map) run('UPDATE work_packages SET status_id = ? WHERE status_id = ?', to, from);
+      if (map.size) {
+        for (const j of all("SELECT id, changes FROM journals WHERE changes LIKE '%status_id%'")) {
+          try {
+            const c = JSON.parse(j.changes);
+            if (Array.isArray(c.status_id)) { c.status_id = c.status_id.map(v => map.get(Number(v)) ?? v); run('UPDATE journals SET changes = ? WHERE id = ?', JSON.stringify(c), j.id); }
+          } catch { /* not JSON: leave it */ }
+        }
+        run(`DELETE FROM statuses WHERE id IN (${[...map.keys()].join(',')})`);
+      }
+      setSetting('migration_statuses_six_v1', '1');
+    });
+  }
   // Role list order (leadership, planning, build, testing, kept roles, outside people) and plain descriptions
   if (!getSetting('migration_role_order_v1')) {
     tx(() => {

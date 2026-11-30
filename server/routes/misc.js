@@ -291,7 +291,7 @@ r.get('/reports/workload', (req, res) => {
       SUM(CASE WHEN wp.due_date < ? THEN 1 ELSE 0 END) AS overdue,
       SUM(CASE WHEN wp.due_date >= ? AND wp.due_date <= date(?, '+7 day') THEN 1 ELSE 0 END) AS due_week,
       ROUND(SUM(COALESCE(wp.estimated_hours, 0) * (100 - wp.done_ratio) / 100.0), 1) AS remaining_hours,
-      SUM(CASE WHEN st.name = 'In progress' THEN 1 ELSE 0 END) AS in_progress,
+      SUM(CASE WHEN st.board_column = 'develop' THEN 1 ELSE 0 END) AS in_progress,
       SUM(CASE WHEN pr.position >= 2 THEN 1 ELSE 0 END) AS high_priority,
       COUNT(DISTINCT wp.project_id) AS projects
     FROM users u
