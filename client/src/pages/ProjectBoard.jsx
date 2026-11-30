@@ -20,8 +20,8 @@ export default function ProjectBoard() {
     <div className="content">
       <div className="page-head">
         <div className="grow"><h1>Project Board</h1><p>Brief, customer, team and key documents of every project.</p></div>
-        <Link className="btn" to="/signoff"><Icon name="check" />Sign-off</Link>
         <Link className="btn" to="/technologies"><Icon name="layers" />Tech Stack</Link>
+        <Link className="btn primary" to="/signoff"><Icon name="check" />Sign-off</Link>
       </div>
       {!list.length ? <div className="panel"><Empty title="No projects yet">Create a project to see it here.</Empty></div> : <>
         <div className="pb-tabs" role="tablist" aria-label="Projects">
