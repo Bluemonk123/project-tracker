@@ -126,35 +126,162 @@ function Users() {
 }
 
 // ---------------- roles ----------------
-function RoleModal({ role, scope, catalogue, onClose, onSaved }) {
+// The permission window is laid out here (short names, hints, groups); the server's catalogue is still the list of
+// what exists, so anything not placed below shows up under "Other" rather than being lost.
+const PERM_LAYOUT = [
+  { scope: 'project', title: 'In their projects', sub: 'Applies in the projects where the person has this role (or every project with "Sees all projects").', groups: [
+    { name: 'Project', items: [
+      ['project.view', 'View project', 'Needed for everything else in a project'],
+      ['board.view', 'Project Board'],
+      ['project.edit', 'Edit details and status'],
+      ['project.brief', 'Edit brief and customer'],
+      ['project.documents', 'Upload documents'],
+      ['project.members', 'Manage members'],
+      ['project.versions', 'Versions and categories'],
+      ['news.manage', 'Post announcements'],
+      ['project.archive', 'Archive and delete project', null, true],
+    ] },
+    { name: 'Tasks', items: [
+      ['wp.view', 'View tasks'],
+      ['wp.create', 'Create tasks'],
+      ['wp.edit_own', 'Edit own tasks', 'Tasks assigned to them'],
+      ['wp.edit', 'Edit any task'],
+      ['wp.assign', 'Assign to people'],
+      ['wp.comment', 'Comment'],
+      ['wp.import', 'Bulk upload', 'Excel / CSV'],
+      ['modules.manage', 'Manage modules', 'Add, rename, merge, remove'],
+      ['wp.delete', 'Delete tasks', null, true],
+    ] },
+    { name: 'Sprints & time', items: [
+      ['sprint.manage', 'Plan sprints', 'Create, start, end, move tasks'],
+      ['time.log', 'Log own time'],
+      ['time.view_all', "See everyone's time"],
+      ['time.edit_all', "Edit everyone's time"],
+    ] },
+    { name: 'Meetings, wiki & files', items: [
+      ['meetings.view', 'View meetings'],
+      ['meetings.manage', 'Create and run meetings'],
+      ['wiki.view', 'View wiki'],
+      ['wiki.edit', 'Edit wiki'],
+      ['files.upload', 'Upload files'],
+    ] },
+    { name: 'Tech stack & security', items: [
+      ['tech.manage', 'Manage technologies'],
+      ['tech.version', 'Update versions used'],
+      ['security.manage', 'Update data security checks'],
+    ] },
+  ] },
+  { scope: 'global', title: 'Across the whole app', sub: 'Applies everywhere, for everyone who has this role.', groups: [
+    { name: 'Pages', items: [
+      ['teams.view', 'Teams page'],
+      ['research.view', 'Research page', 'Add requirements and notes'],
+      ['reports.view', 'Reports', 'Portfolio and workload'],
+      ['board.tickets', 'Tickets column on Task Board'],
+    ] },
+    { name: 'Ticket Board', items: [
+      ['tickets.view', 'Open Ticket Board', 'See all tickets'],
+      ['tickets.create', 'Create tickets'],
+      ['tickets.edit', 'Work on tickets', 'Reply, notes, fields, take'],
+      ['tickets.assign', 'Ticket lead', 'Assign to other engineers'],
+    ] },
+    { name: 'Administration', items: [
+      ['projects.create', 'Create projects'],
+      ['teams.manage', 'Manage teams'],
+      ['admin.users', 'Manage users', null, true],
+      ['admin.roles', 'Manage roles and permissions', null, true],
+      ['admin.settings', 'Types, statuses, priorities, settings', null, true],
+    ] },
+  ] },
+];
+// ticking one of these also ticks what it needs; unticking the need unticks them
+const PERM_NEEDS = {
+  'board.view': 'project.view', 'project.edit': 'project.view', 'project.brief': 'project.view', 'project.documents': 'project.view',
+  'project.members': 'project.view', 'project.versions': 'project.view', 'news.manage': 'project.view', 'project.archive': 'project.view',
+  'wp.view': 'project.view', 'wp.create': 'wp.view', 'wp.edit_own': 'wp.view', 'wp.edit': 'wp.view', 'wp.assign': 'wp.view', 'wp.comment': 'wp.view',
+  'wp.import': 'wp.create', 'modules.manage': 'wp.view', 'wp.delete': 'wp.view', 'sprint.manage': 'wp.view',
+  'time.view_all': 'time.log', 'time.edit_all': 'time.view_all', 'meetings.manage': 'meetings.view', 'wiki.edit': 'wiki.view',
+  'tickets.create': 'tickets.view', 'tickets.edit': 'tickets.view', 'tickets.assign': 'tickets.edit',
+};
+const needsOf = (k) => { const out = []; let n = PERM_NEEDS[k]; while (n && !out.includes(n)) { out.push(n); n = PERM_NEEDS[n]; } return out; };
+const dependentsOf = (k) => Object.keys(PERM_NEEDS).filter(x => needsOf(x).includes(k));
+
+function RoleModal({ role, roles = [], scope, catalogue, onClose, onSaved }) {
   const [f, setF] = useState({ name: role?.name || '', description: role?.description || '', permissions: role?.permissions || [], scope: role?.scope || scope });
+  const [q, setQ] = useState('');
   const [busy, run] = useAsync();
-  const perms = [...catalogue.project, ...catalogue.global]; // one role list: every permission can be chosen
-  const groups = [...new Set(perms.map(p => p.group))];
-  const toggle = (k) => setF(s => ({ ...s, permissions: s.permissions.includes(k) ? s.permissions.filter(x => x !== k) : [...s.permissions, k] }));
+  const known = new Map([...catalogue.project, ...catalogue.global].map(p => [p.key, p]));
+  const placed = new Set(PERM_LAYOUT.flatMap(s => s.groups.flatMap(g => g.items.map(i => i[0]))));
+  const extra = [...known.values()].filter(p => !placed.has(p.key)).map(p => [p.key, p.label]);
+  const layout = PERM_LAYOUT.map((s, i) => ({ ...s, groups: [...s.groups.map(g => ({ ...g, items: g.items.filter(it => known.has(it[0])) })),
+    ...(i === PERM_LAYOUT.length - 1 && extra.length ? [{ name: 'Other', items: extra }] : [])] }));
+  const has = new Set(f.permissions);
+  const setPerms = (next) => setF(s => ({ ...s, permissions: [...next].filter(k => known.has(k)) }));
+  const toggle = (k) => {
+    const next = new Set(has);
+    if (next.has(k)) { next.delete(k); dependentsOf(k).forEach(d => next.delete(d)); } else { next.add(k); needsOf(k).forEach(n => next.add(n)); }
+    setPerms(next);
+  };
+  const setGroup = (items, on) => {
+    const next = new Set(has);
+    items.forEach(([k]) => { if (on) { next.add(k); needsOf(k).forEach(n => next.add(n)); } else { next.delete(k); dependentsOf(k).forEach(d => next.delete(d)); } });
+    setPerms(next);
+  };
+  const needle = q.trim().toLowerCase();
+  const match = (it) => !needle || `${it[1]} ${it[2] || ''} ${it[0]}`.toLowerCase().includes(needle);
+  const copyFrom = (id) => { const r = roles.find(x => x.id === Number(id)); if (r) setPerms(new Set(r.permissions)); };
   const save = async () => {
     const r = await run(() => (role ? api.patch(`/admin/roles/${role.id}`, f) : api.post('/admin/roles', f)), role ? 'Role saved' : 'Role created');
     if (r) { onSaved(); onClose(); }
   };
+  const total = known.size;
   return (
-    <Modal title={role ? `Edit role: ${role.name}` : 'New role'} wide onClose={onClose} onSubmit={save}
-      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Save role</button></>}>
+    <Modal title={role ? `Edit role: ${role.name}` : 'New role'} wide="xl" onClose={onClose} onSubmit={save}
+      footer={<><span className="small muted rm-count">{has.size} of {total} permissions</span><span className="spacer" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Save role</button></>}>
       <div className="form-grid">
         <Field label="Role name"><input type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required placeholder="e.g. Business analyst" /></Field>
-        <Field label="Description"><input type="text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+        <Field label="Description"><input type="text" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="What people with this role do" /></Field>
       </div>
-      <div className="info-box small">Project permissions apply in the projects where the person has this role (or in every project if the person has "Sees all projects"). Administration, Reports, Projects and Ticket Board permissions apply to the whole app for everyone who has this role.</div>
-      {groups.map(g => (
-        <div key={g} className="perm-group">
-          <h4>{g}</h4>
-
-          <div className="perm-grid">
-            {perms.filter(p => p.group === g).map(p => (
-              <label key={p.key} className="check small"><input type="checkbox" checked={f.permissions.includes(p.key)} onChange={() => toggle(p.key)} />{p.label}</label>
-            ))}
-          </div>
-        </div>
-      ))}
+      <p className="xs muted" style={{ margin: '2px 0 8px' }}>Someone with several roles gets every permission that <b>any</b> of their roles allows. Unticking here doesn't take away what another of their roles gives.</p>
+      <div className="rm-tools">
+        <label className="rm-search"><Icon name="search" size={15} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a permission" aria-label="Find a permission" /></label>
+        <select value="" onChange={(e) => copyFrom(e.target.value)} aria-label="Copy permissions from another role">
+          <option value="">Copy from role…</option>
+          {roles.filter(r => r.id !== role?.id).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+        <button type="button" className="btn sm ghost" onClick={() => setPerms(new Set())} disabled={!has.size}>Clear all</button>
+      </div>
+      {layout.map(sec => {
+        const groups = sec.groups.map(g => ({ ...g, shown: g.items.filter(match) })).filter(g => g.shown.length);
+        if (!groups.length) return null;
+        return (
+          <section key={sec.scope} className="rm-section">
+            <div className="rm-sec-head"><h3>{sec.title}</h3><p className="xs muted">{sec.sub}</p></div>
+            <div className="rm-groups">
+              {groups.map(g => {
+                const on = g.items.filter(it => has.has(it[0])).length;
+                const all = on === g.items.length;
+                return (
+                  <div key={g.name} className="rm-group">
+                    <div className="rm-group-head">
+                      <h4>{g.name}</h4>
+                      <span className={`rm-pill${on ? ' on' : ''}`}>{on}/{g.items.length}</span>
+                      <span className="spacer" />
+                      <button type="button" className="rm-all" onClick={() => setGroup(g.items, !all)}>{all ? 'None' : 'All'}</button>
+                    </div>
+                    {g.shown.map(([k, label, hint, danger]) => (
+                      <label key={k} className={`rm-item${has.has(k) ? ' on' : ''}`} title={known.get(k)?.label}>
+                        <input type="checkbox" checked={has.has(k)} onChange={() => toggle(k)} />
+                        <span className="rm-text"><span className="rm-label">{label}{danger && <span className="rm-danger">Sensitive</span>}</span>{hint && <span className="rm-hint">{hint}</span>}</span>
+                      </label>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+      {needle && !layout.some(s => s.groups.some(g => g.items.some(match))) && <Empty small title="No permission matches">Try another word.</Empty>}
     </Modal>
   );
 }
@@ -203,7 +330,7 @@ function Roles() {
     <>
       {section('project', 'Roles', 'The one role list: each person has their own roles (Users, or Current role on the Teams page), and each project member has one of them in that project.')}
 
-      {modal && <RoleModal role={modal.role} scope={modal.scope} catalogue={catalogue} onClose={() => setModal(null)} onSaved={refresh} />}
+      {modal && <RoleModal role={modal.role} roles={roles} scope={modal.scope} catalogue={catalogue} onClose={() => setModal(null)} onSaved={refresh} />}
     </>
   );
 }
