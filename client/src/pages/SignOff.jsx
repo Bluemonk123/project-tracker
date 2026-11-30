@@ -10,6 +10,13 @@ import { Loading, ErrorBox, Empty, Modal, Field, useAsync, confirmDialog } from 
 import { fmtDate } from '../lib/format.js';
 
 const isOk = (remark) => /^\s*ok\b/i.test(String(remark || ''));
+// The sheet's UAT Status column wins (Closed = ok, Open = pending); without it, a remark starting with "ok" counts as ok.
+const statusOf = (stat, remark) => {
+  const t = String(stat || '').trim().toLowerCase();
+  if (/^(closed|done|pass|passed|ok)/.test(t)) return 'ok';
+  if (t) return 'pending';
+  return isOk(remark) ? 'ok' : 'pending';
+};
 const iso = (v) => {
   if (!v) return null;
   if (v instanceof Date && !Number.isNaN(v)) return new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -24,7 +31,7 @@ function parseSheet(name, data) {
   if (head < 0) return null;
   const h = data[head].map(c => String(c || '').toLowerCase());
   const col = (re) => h.findIndex(c => re.test(c));
-  const cMod = col(/module/); const cIss = col(/issue|remark|change/); const cChk = col(/functionality|checkpoint/); const cBy = col(/reviewed\s*by/); const cDate = col(/review\s*date/);
+  const cMod = col(/module/); const cStat = col(/uat\s*status|^status/); const cIss = col(/issue|remark|change/); const cChk = col(/functionality|checkpoint/); const cBy = col(/reviewed\s*by/); const cDate = col(/review\s*date/);
   const rows = []; let hod = null; let final = null;
   for (let i = head + 1; i < data.length; i++) {
     const r = data[i]; const first = String(r[0] || '').trim();
@@ -39,7 +46,7 @@ function parseSheet(name, data) {
     }
     const module = String(r[cMod] || '').trim(); const remark = [r[cIss], r[cChk]].map(x => String(x || '').trim()).filter(Boolean).join(' · ');
     if (!module && !remark) continue;
-    rows.push({ module: module || '—', subject: remark || null, reviewed_by: r[cBy] ? String(r[cBy]).trim() : null, review_date: iso(r[cDate]), reviewer_status: isOk(r[cIss]) ? 'ok' : 'pending' });
+    rows.push({ module: module || '—', subject: remark || null, reviewed_by: r[cBy] ? String(r[cBy]).trim() : null, review_date: iso(r[cDate]), reviewer_status: statusOf(r[cStat], r[cIss]) });
   }
   if (final) rows.push({ module: 'Final comments', subject: final, reviewed_by: rows.find(x => x.reviewed_by)?.reviewed_by || hod, review_date: rows.find(x => x.review_date)?.review_date || null, reviewer_status: 'pending' });
   const clean = name.replace(/\(.*?\)/g, '').trim();
