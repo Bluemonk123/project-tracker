@@ -1301,3 +1301,19 @@ test('sign-off sections: a department with no rows still shows, with its HOD; no
   assert.equal((await admin.patch(`/signoff/${r.data.id}`, { subject: 'Edited', review_date: '2026-11-30' })).status, 200);
   assert.equal((await admin.get('/signoff')).data.rows.find(x => x.id === r.data.id).subject, 'Edited');
 });
+
+test('sign-off links: tasks made from a sheet are linked; links can be set by task ID', async () => {
+  const proj = (await admin.get(`/projects/${ids.project}`)).data;
+  const t = (await admin.post('/work-packages', { project_id: ids.project, subject: 'Quotes: fix', description: 'Sign-off sheet: Link-Sheet (HOD: X)\nModule: Quotes\nUAT status: Open' })).data;
+  const fc = (await admin.post('/work-packages', { project_id: ids.project, subject: 'Final point', description: 'Sign-off sheet: Link-Sheet (HOD: X)\nFrom the department final comments.\nUAT status: Open' })).data;
+  await admin.post('/signoff/import', { sheets: [{ project_id: ids.project, sheet: 'Link-Sheet', department: 'Linking', rows: [{ module: 'Quotes' }, { module: 'Final comments', subject: 'x' }, { module: 'Other' }] }] });
+  let rows = (await admin.get('/signoff')).data.rows.filter(x => x.department === 'Linking');
+  assert.deepEqual(rows.find(x => x.module === 'Quotes').tasks.map(x => x.id), [t.id]);
+  assert.deepEqual(rows.find(x => x.module === 'Final comments').tasks.map(x => x.id), [fc.id]);
+  const other = rows.find(x => x.module === 'Other');
+  assert.equal(other.tasks.length, 0);
+  assert.equal((await admin.patch(`/signoff/${other.id}`, { task_keys: `${proj.identifier}-${t.number}` })).status, 200);
+  assert.equal((await admin.patch(`/signoff/${other.id}`, { task_keys: 'NOPE-999' })).status, 400);
+  rows = (await admin.get('/signoff')).data.rows;
+  assert.equal(rows.find(x => x.id === other.id).tasks[0].key, `${proj.identifier}-${t.number}`);
+});

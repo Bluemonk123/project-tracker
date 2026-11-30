@@ -656,6 +656,11 @@ function migrate() {
     sheet TEXT, position INTEGER NOT NULL DEFAULT 0, created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
   db.exec('CREATE INDEX IF NOT EXISTS idx_signoff_project ON signoff_items(project_id, department)');
+  // tasks linked to a sign-off row (several per row)
+  db.exec(`CREATE TABLE IF NOT EXISTS signoff_links (
+    item_id INTEGER NOT NULL REFERENCES signoff_items(id) ON DELETE CASCADE, wp_id INTEGER NOT NULL REFERENCES work_packages(id) ON DELETE CASCADE,
+    PRIMARY KEY (item_id, wp_id))`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_signoff_links_wp ON signoff_links(wp_id)');
   // the sections (departments) themselves, so a department with no rows yet still shows, with its HOD
   db.exec(`CREATE TABLE IF NOT EXISTS signoff_departments (
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, department TEXT NOT NULL, hod TEXT, sheet TEXT,

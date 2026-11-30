@@ -24,7 +24,7 @@ import calendarRoutes from './routes/calendar.js';
 import sprintRoutes from './routes/sprints.js';
 import securityRoutes from './routes/security.js';
 import researchRoutes from './routes/research.js';
-import signoffRoutes from './routes/signoff.js';
+import signoffRoutes, { linkSignoffTasks } from './routes/signoff.js';
 import { syncPublicRoutes, syncLocalRoutes, syncAdminRoutes, writeLocalSyncToken } from './routes/sync.js';
 import { startTimers, cronHandler } from './cron.js';
 import { rememberOrigin } from './notifymail.js';
@@ -130,6 +130,7 @@ export function createApp() {
 export function startServer() {
   writeLocalSyncToken(); // staging: the sync script reads it to load the live data
   const app = createApp();
+  try { const n = linkSignoffTasks(); if (n) console.log(`  Linked ${n} sign-off rows to their tasks.`); } catch (e) { console.error('Sign-off linking failed:', e.message); }
   app.listen(PORT, HOST, () => {
     const lan = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
     console.log('\n  Project Tracker is running.\n');

@@ -1618,3 +1618,12 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .so-group-hod { font-size: var(--fs-sm); text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-2); }
 .so-group-hod b { color: var(--ink); font-weight: 700; }
 .so-group-bar > .xs { text-transform: none; letter-spacing: 0; font-weight: 500; }
+/* Sign-off: linked tasks and sprints; task side panel */
+.so-links { white-space: nowrap; }
+.so-task, .so-sprint { display: inline-block; margin: 0 4px 3px 0; padding: 1px 7px; border-radius: 5px; font-size: 12px; font-weight: 600; line-height: 1.6; border: 1px solid var(--line); background: var(--paper); color: var(--link, #2563eb); cursor: pointer; text-decoration: none; }
+.so-task:hover, .so-sprint:hover { border-color: currentColor; text-decoration: none; }
+.so-task.closed { color: var(--ink-3, #8a94a3); text-decoration: line-through; }
+.so-sprint { color: var(--ink-2); }
+.so-drawer { padding: 0; }
+.wp-embedded { max-width: none; padding-top: 8px; }
+.wp-embed-bar { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 8px 0; background: var(--paper); }

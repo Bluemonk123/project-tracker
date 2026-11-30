@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
@@ -235,8 +235,9 @@ function MoveModal({ wp, onClose, onDone }) {
   );
 }
 
-export default function WpDetail() {
-  const { id } = useParams();
+export default function WpDetail({ wpId, embedded = false, onClose, onChanged }) {
+  const params = useParams();
+  const id = wpId ?? params.id;
   const nav = useNavigate();
   const { meta, user, toast, isAdmin } = useApp();
   const { data: wp, error, loading, reload, setData } = useLoad(() => api.get(`/work-packages/${id}`), [id]);
@@ -252,7 +253,9 @@ export default function WpDetail() {
   const { data: cal } = useLoad(() => api.get('/work-calendar'), []);
   const [busy, run] = useAsync();
   useEffect(() => { if (wp) setSubject(wp.subject); }, [wp]);
-  useEffect(() => { if (wp) document.title = `${wp.key} ${wp.subject}`; }, [wp]);
+  useEffect(() => { if (wp && !embedded) document.title = `${wp.key} ${wp.subject}`; }, [wp, embedded]);
+  const firstLoad = useRef(true);
+  useEffect(() => { if (!wp) return; if (firstLoad.current) { firstLoad.current = false; return; } if (embedded) onChanged?.(); }, [wp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading && !wp) return <div className="content"><Loading /></div>;
   if (error) return <div className="content"><ErrorBox error={error} /></div>;
@@ -299,7 +302,13 @@ export default function WpDetail() {
   const talk = comments.filter(isTalk);
 
   return (
-    <div className="content" style={{ '--pc': wp.project_color }}>
+    <div className={`content${embedded ? ' wp-embedded' : ''}`} style={{ '--pc': wp.project_color }}>
+      {embedded && (
+        <div className="wp-embed-bar">
+          <Link className="btn sm" to={`/wp/${wp.id}`}><Icon name="link" size={14} />Open full page</Link>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)"><Icon name="x" size={18} /></button>
+        </div>
+      )}
       <div className="breadcrumbs">
         <Link to={`/projects/${wp.project_identifier}`}><span className="key" style={{ '--pc': wp.project_color }}>{wp.project_name}</span></Link>
         <span>/</span><Link to={`/projects/${wp.project_identifier}/work-packages`}>Tasks</Link>

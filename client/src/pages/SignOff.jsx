@@ -1,13 +1,15 @@
 // Sign-off: department-wise UAT sign-off, project by project (tabs). Each row: module, subject (what was found),
 // review date, reviewed by and HOD, each with a status: tick (ok) or question mark (pending). Filters: date range,
 // reviewer, status. The Excel sign-off sheets can be uploaded (one sheet per department; re-uploading replaces it).
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import Icon from '../components/Icon.jsx';
 import { Loading, ErrorBox, Empty, Modal, Field, useAsync, confirmDialog } from '../components/ui.jsx';
 import { fmtDate } from '../lib/format.js';
+import WpDetail from './WpDetail.jsx';
+import { sprintCode } from './SprintPlanning.jsx';
 
 const isOk = (remark) => /^\s*ok\b/i.test(String(remark || ''));
 // The sheet's UAT Status column wins (Closed = ok, Open = pending); without it, a remark starting with "ok" counts as ok.
@@ -118,7 +120,8 @@ function UploadModal({ onClose, onDone }) {
 function EditModal({ item, departments, onClose, onSaved }) {
   const isNew = !item.id;
   const [v, setV] = useState({ department: item.department || '', module: item.module || '', subject: item.subject || '', review_date: item.review_date || '',
-    reviewed_by: item.reviewed_by || '', reviewer_status: item.reviewer_status || 'pending', hod: item.hod || '', hod_status: item.hod_status || 'pending' });
+    reviewed_by: item.reviewed_by || '', reviewer_status: item.reviewer_status || 'pending', hod: item.hod || '', hod_status: item.hod_status || 'pending',
+    task_keys: (item.tasks || []).map(t => t.key).join(', ') });
   const [busy, run] = useAsync();
   const set = (k) => (e) => setV(x => ({ ...x, [k]: e.target.value }));
   const save = async () => {
@@ -143,8 +146,8 @@ function EditModal({ item, departments, onClose, onSaved }) {
       </div>
       <Field label="Subject"><textarea rows={4} value={v.subject} onChange={set('subject')} placeholder="What was found, or what needs to change" /></Field>
       <div className="form-grid">
+        <Field label="Linked tasks" hint="Task IDs, e.g. DSWL-66, DSWL-70"><input type="text" value={v.task_keys} onChange={set('task_keys')} placeholder="DSWL-66, DSWL-70" /></Field>
         <Field label="Review date"><input type="date" value={v.review_date || ''} onChange={set('review_date')} /></Field>
-        <span />
         <Field label="Reviewed by"><input type="text" value={v.reviewed_by} onChange={set('reviewed_by')} placeholder="e.g. Chanchal, Rahul" /></Field>
         <Field label="Reviewer status">{status('reviewer_status', 'reviewed_by')}</Field>
         <Field label="HOD"><input type="text" value={v.hod} onChange={set('hod')} /></Field>
@@ -181,7 +184,14 @@ export default function SignOff() {
   const depts = [...new Set([...deptInfo.map(d => d.department), ...rows.map(r => r.department)])];
   const hodOf = (d) => deptInfo.find(x => x.department === d)?.hod || rows.find(r => r.department === d && r.hod)?.hod || null;
   const tabInfo = data?.tabs?.find(t => t.id === tab);
-  const [editing, setEditing] = useState(null); // a row, or { project_id, department } for a new one
+  const [editing, setEditing] = useState(null);
+  const taskOpen = Number(sp.get('task')) || null; // a linked task, open in the side panel
+  const openTask = (id) => setParam('task', String(id));
+  useEffect(() => {
+    if (!taskOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-backdrop, .modal-wrap')) setParam('task', ''); };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, [taskOpen]); // eslint-disable-line react-hooks/exhaustive-deps // a row, or { project_id, department } for a new one
   const toggle = async (r, k) => { if (await run(() => api.patch(`/signoff/${r.id}`, { [k]: r[k] === 'ok' ? 'pending' : 'ok' }), null)) reload(); };
   const remove = async (r) => { if (await confirmDialog({ message: `Remove “${r.module}” from the sign-off?`, confirmLabel: 'Remove', danger: true }) && await run(() => api.del(`/signoff/${r.id}`), 'Removed')) reload(); };
   const filtered = f.from || f.to || f.reviewer || f.status;
@@ -228,10 +238,10 @@ export default function SignOff() {
             {!depts.length ? <Empty small title="Nothing here">No sections for this project.</Empty> : (
               <div className="table-wrap">
                 <table className="table so-table">
-                  <thead><tr><th>Project</th><th>Module</th><th>Subject</th><th>Review date</th><th>Reviewed by</th><th>HOD</th><th aria-label="Actions" /></tr></thead>
+                  <thead><tr><th>Project</th><th>Module</th><th>Subject</th><th>Task</th><th>Sprint</th><th>Review date</th><th>Reviewed by</th><th>HOD</th><th aria-label="Actions" /></tr></thead>
                   <tbody>
                     {depts.map(d => [
-                      <tr key={`h-${d}`} className="so-group"><td colSpan={7}><div className="so-group-bar">
+                      <tr key={`h-${d}`} className="so-group"><td colSpan={9}><div className="so-group-bar">
                         <span>{d}</span>
                         {rows.some(r => r.department === d)
                           ? <span className="xs muted">{rows.filter(r => r.department === d && r.reviewer_status === 'ok').length}/{rows.filter(r => r.department === d).length} ok</span>
@@ -245,6 +255,13 @@ export default function SignOff() {
                           <td className="small">{r.project_name}<div className="xs muted">{r.department}</div></td>
                           <td className="small"><b>{r.module}</b></td>
                           <td className="small so-subject">{r.subject || <span className="muted">—</span>}</td>
+                          <td className="small so-links">{r.tasks.length ? r.tasks.map(t => (
+                            <button key={t.id} type="button" className={`so-task${t.is_closed ? ' closed' : ''}`} onClick={() => openTask(t.id)} title={`${t.subject} · ${t.status_name}`}>{t.key}</button>
+                          )) : <span className="muted">—</span>}</td>
+                          <td className="small so-links">{(() => {
+                            const sp = [...new Map(r.tasks.filter(t => t.sprint_id).map(t => [t.sprint_id, t])).values()];
+                            return sp.length ? sp.map(t => <Link key={t.sprint_id} className="so-sprint" to={`/sprint-planning?sprint=${t.sprint_id}`} title={t.sprint_name}>{sprintCode(t.sprint_id)}</Link>) : <span className="muted">—</span>;
+                          })()}</td>
                           <td className="small nowrap">{r.review_date ? fmtDate(r.review_date, { year: true }) : <span className="muted">—</span>}</td>
                           <td><Mark name={r.reviewed_by} status={r.reviewer_status} label="Reviewer" onToggle={r.can_edit ? () => toggle(r, 'reviewer_status') : null} /></td>
                           <td><Mark name={r.hod} status={r.hod_status} label="HOD" onToggle={r.can_edit ? () => toggle(r, 'hod_status') : null} /></td>
@@ -262,6 +279,13 @@ export default function SignOff() {
           </section>
           <p className="xs muted"><Icon name="check" size={12} /> = OK, ? = pending. Click a mark to change it (people who can edit the project).</p>
         </>
+      )}
+      {taskOpen && (
+        <div className="tk-drawer-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) setParam('task', ''); }}>
+          <div className="tk-drawer so-drawer" role="dialog" aria-label="Task">
+            <WpDetail wpId={taskOpen} embedded onClose={() => setParam('task', '')} onChanged={reload} />
+          </div>
+        </div>
       )}
       {editing && <EditModal item={editing} departments={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
       {uploading && <UploadModal onClose={() => setUploading(false)} onDone={(n) => { setUploading(false); reload(); run(async () => {}, `${n} sign-off rows imported`); }} />}

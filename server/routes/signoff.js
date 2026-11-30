@@ -9,6 +9,32 @@ import { fail, can, visibleProjectIds } from '../access.js';
 import { reportXlsx } from '../xlsx.js';
 
 const r = Router();
+
+// Link sign-off rows to the tasks made from them: a task whose description names the sheet ("Sign-off sheet: <sheet> (")
+// and the module ("Module: <module>"); the department's final comments go to its "Final comments" row. Only adds links.
+export function linkSignoffTasks(projectId = null) {
+  const items = all(`SELECT id, project_id, sheet, module FROM signoff_items WHERE sheet IS NOT NULL ${projectId ? 'AND project_id = ?' : ''}`, ...(projectId ? [projectId] : []));
+  let added = 0;
+  for (const it of items) {
+    const final = /^final comments$/i.test(String(it.module || '').trim());
+    const tasks = all(`SELECT id FROM work_packages WHERE project_id = ? AND instr(description, ?) = 1 AND instr(description, ?) > 0`,
+      it.project_id, `Sign-off sheet: ${it.sheet} (`, final ? 'From the department final comments.' : `\nModule: ${it.module}\n`);
+    for (const t of tasks) added += run('INSERT OR IGNORE INTO signoff_links(item_id, wp_id) VALUES(?, ?)', it.id, t.id).changes || 0;
+  }
+  return added;
+}
+// "DSWL-66, DSWL-70" (or ids) -> task ids in that project
+function taskIds(req, pid, value) {
+  const parts = (Array.isArray(value) ? value : String(value || '').split(/[\s,;]+/)).map(x => String(x).trim()).filter(Boolean);
+  return [...new Set(parts.map(p => {
+    const m = p.match(/^([A-Za-z][A-Za-z0-9_]*)-(\d+)$/);
+    const w = m ? get('SELECT w.id, w.project_id FROM work_packages w JOIN projects pr ON pr.id = w.project_id WHERE upper(pr.identifier) = upper(?) AND w.number = ?', m[1], Number(m[2]))
+      : /^\d+$/.test(p) ? get('SELECT id, project_id FROM work_packages WHERE id = ?', Number(p)) : null;
+    if (!w) fail(400, `Task ${p} was not found.`);
+    if (!can(req, 'wp.view', w.project_id)) fail(400, `Task ${p} was not found.`);
+    return w.id;
+  }))];
+}
 const STATUS = new Set(['ok', 'pending']);
 const canEdit = (req, pid) => !!req.user.is_admin || can(req, 'project.edit', pid);
 const day = (v) => (v == null || v === '' ? null : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : fail(400, 'Dates must look like 2026-11-27.'));
@@ -29,6 +55,19 @@ function filtered(req) {
   const rows = all(`SELECT s.*, p.name AS project_name, p.identifier AS project_identifier, p.color AS project_color FROM signoff_items s
                     JOIN projects p ON p.id = s.project_id WHERE ${where.join(' AND ')} ORDER BY p.name COLLATE NOCASE, s.department, s.position, s.id`, ...params)
     .map(x => ({ ...x, can_edit: canEdit(req, x.project_id) }));
+  const links = rows.length ? all(`SELECT l.item_id, w.id, w.project_id, pr.identifier || '-' || w.number AS key, w.subject, st.name AS status_name, st.is_closed,
+      w.sprint_id, sp.name AS sprint_name FROM signoff_links l JOIN work_packages w ON w.id = l.wp_id JOIN projects pr ON pr.id = w.project_id
+      JOIN statuses st ON st.id = w.status_id LEFT JOIN sprints sp ON sp.id = w.sprint_id
+      WHERE l.item_id IN (${rows.map(x => x.id).join(',')}) ORDER BY w.project_id, w.number`) : [];
+  const seen = new Map();
+  for (const l of links) {
+    if (!seen.has(l.project_id)) seen.set(l.project_id, can(req, 'wp.view', l.project_id));
+    if (!seen.get(l.project_id)) continue;
+    const row = rows.find(x => x.id === l.item_id);
+    const { item_id, ...t } = l;
+    (row.tasks ||= []).push(t);
+  }
+  for (const x of rows) x.tasks ||= [];
   return { rows, visible };
 }
 
@@ -99,6 +138,7 @@ r.post('/signoff/import', (req, res) => {
       });
     }
   });
+  for (const pid of new Set(sheets.map(s => Number(s.project_id)))) linkSignoffTasks(pid);
   res.json({ ok: true, added });
 });
 
@@ -113,7 +153,14 @@ r.post('/signoff', (req, res) => {
        VALUES(?,?,?,?,?,?,?,?,?,999,?,datetime('now'),datetime('now'))`,
     pid, txt(b.department, 80) || 'General', txt(b.module, 200) || fail(400, 'Module is required.'), txt(b.subject, 4000), day(b.review_date), txt(b.reviewed_by, 300),
     STATUS.has(b.reviewer_status) ? b.reviewer_status : 'pending', txt(b.hod, 200), STATUS.has(b.hod_status) ? b.hod_status : 'pending', req.user.id);
+  if (b.task_keys) for (const wid of taskIds(req, pid, b.task_keys)) run('INSERT OR IGNORE INTO signoff_links(item_id, wp_id) VALUES(?, ?)', id, wid);
   res.status(201).json({ id });
+});
+
+// administrators: link rows to the tasks made from the sheets (also done after every import)
+r.post('/signoff/link-tasks', (req, res) => {
+  if (!req.user.is_admin) fail(403, 'Only administrators can do this.');
+  res.json({ added: linkSignoffTasks() });
 });
 
 r.patch('/signoff/:id', (req, res) => {
@@ -124,6 +171,10 @@ r.patch('/signoff/:id', (req, res) => {
   if (b.hod_status !== undefined) f.hod_status = STATUS.has(b.hod_status) ? b.hod_status : fail(400, 'Status must be ok or pending.');
   for (const [k, max] of [['module', 200], ['subject', 4000], ['reviewed_by', 300], ['hod', 200], ['department', 80]]) if (b[k] !== undefined) f[k] = txt(b[k], max);
   if (b.review_date !== undefined) f.review_date = day(b.review_date);
+  if (b.task_keys !== undefined) {
+    const ids = taskIds(req, row.project_id, b.task_keys);
+    tx(() => { run('DELETE FROM signoff_links WHERE item_id = ?', row.id); for (const id of ids) run('INSERT OR IGNORE INTO signoff_links(item_id, wp_id) VALUES(?, ?)', row.id, id); });
+  }
   const keys = Object.keys(f);
   if (keys.length) run(`UPDATE signoff_items SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`, ...keys.map(k => f[k]), row.id);
   res.json({ ok: true });
