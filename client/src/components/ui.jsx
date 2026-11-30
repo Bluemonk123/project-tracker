@@ -152,7 +152,7 @@ export function ConfirmHost() {
   const close = (v) => { req.resolve(v); setReq(null); };
   return (
     <Modal title={req.title || 'Are you sure?'} onClose={() => close(false)} footer={<>
-      <button className="btn" onClick={() => close(false)}>Cancel</button>
+      <button className="btn" onClick={() => close(false)}>{req.cancelLabel || 'Cancel'}</button>
       <button className={`btn ${req.danger ? 'danger solid' : 'primary'}`} onClick={() => close(true)} autoFocus>{req.confirmLabel || 'Confirm'}</button>
     </>}>
       <p style={{ margin: 0 }}>{req.message}</p>

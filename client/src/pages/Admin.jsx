@@ -206,7 +206,14 @@ const needsOf = (k) => { const out = []; let n = PERM_NEEDS[k]; while (n && !out
 const dependentsOf = (k) => Object.keys(PERM_NEEDS).filter(x => needsOf(x).includes(k));
 
 function RoleModal({ role, roles = [], scope, catalogue, onClose, onSaved }) {
-  const [f, setF] = useState({ name: role?.name || '', description: role?.description || '', permissions: role?.permissions || [], scope: role?.scope || scope });
+  // Switch between roles from the window itself (the role-name dropdown); changes are saved per role.
+  const formOf = (r) => ({ name: r?.name || '', description: r?.description || '', permissions: r?.permissions || [], scope: r?.scope || scope });
+  const [roleId, setRoleId] = useState(role?.id || null);
+  const [saved, setSaved] = useState({}); // what this window saved, so switching back shows it before the list reloads
+  const loadOf = (id) => saved[id] || formOf(roles.find(r => r.id === id) || (id === role?.id ? role : null));
+  const [f, setF] = useState(() => formOf(role));
+  const [orig, setOrig] = useState(() => formOf(role));
+  const [renaming, setRenaming] = useState(!role);
   const [q, setQ] = useState('');
   const [busy, run] = useAsync();
   const known = new Map([...catalogue.project, ...catalogue.global].map(p => [p.key, p]));
@@ -229,16 +236,39 @@ function RoleModal({ role, roles = [], scope, catalogue, onClose, onSaved }) {
   const needle = q.trim().toLowerCase();
   const match = (it) => !needle || `${it[1]} ${it[2] || ''} ${it[0]}`.toLowerCase().includes(needle);
   const copyFrom = (id) => { const r = roles.find(x => x.id === Number(id)); if (r) setPerms(new Set(r.permissions)); };
-  const save = async () => {
-    const r = await run(() => (role ? api.patch(`/admin/roles/${role.id}`, f) : api.post('/admin/roles', f)), role ? 'Role saved' : 'Role created');
-    if (r) { onSaved(); onClose(); }
+  const dirty = f.name.trim() !== orig.name.trim() || [...f.permissions].sort().join() !== [...orig.permissions].sort().join();
+  const persist = async () => {
+    if (!f.name.trim()) { await run(async () => { throw new Error('Name the role.'); }); return false; }
+    const r = await run(() => (roleId ? api.patch(`/admin/roles/${roleId}`, f) : api.post('/admin/roles', f)), roleId ? `${f.name} saved` : 'Role created');
+    if (!r) return false;
+    const id = roleId || r.id;
+    if (id) { setSaved(m => ({ ...m, [id]: f })); setRoleId(id); }
+    setOrig(f); onSaved();
+    return true;
+  };
+  const save = async () => { if (await persist()) onClose(); };
+  const switchTo = async (id) => {
+    if (!id || id === roleId) return;
+    if (dirty) {
+      const keep = await confirmDialog({ title: 'Unsaved changes', message: `Save the changes to ${f.name || 'this role'} before switching?`, confirmLabel: 'Save', cancelLabel: "Don't save" });
+      if (keep && !(await persist())) return;
+    }
+    const next = loadOf(id);
+    setRoleId(id); setF(next); setOrig(next); setRenaming(false); setQ('');
   };
   const total = known.size;
   return (
-    <Modal title={role ? `Edit role: ${role.name}` : 'New role'} wide="xl" onClose={onClose} onSubmit={save}
-      footer={<><span className="small muted rm-count">{has.size} of {total} permissions</span><span className="spacer" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Save role</button></>}>
+    <Modal title={roleId ? 'Role permissions' : 'New role'} wide="xl" onClose={onClose} onSubmit={save}
+      footer={<><span className="small muted rm-count">{has.size} of {total} permissions{dirty ? ' · unsaved changes' : ''}</span><span className="spacer" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Save role</button></>}>
       <div className="rm-tools">
-        <input type="text" className="rm-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required placeholder="Role name, e.g. Business analyst" aria-label="Role name" />
+        {renaming || !roleId ? (
+          <input type="text" className="rm-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required placeholder="Role name, e.g. Business analyst" aria-label="Role name" autoFocus={!!roleId} />
+        ) : (
+          <select className="rm-name" value={roleId} onChange={(e) => switchTo(Number(e.target.value))} aria-label="Role">
+            {roles.map(r => <option key={r.id} value={r.id}>{r.id === roleId ? f.name : (saved[r.id]?.name || r.name)}</option>)}
+          </select>
+        )}
+        {roleId && <button type="button" className="icon-btn sm" onClick={() => setRenaming(v => !v)} title={renaming ? 'Done renaming' : 'Rename this role'} aria-label={renaming ? 'Done renaming' : 'Rename this role'}><Icon name={renaming ? 'check' : 'edit'} size={15} /></button>}
         <label className="rm-search"><Icon name="search" size={15} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a permission" aria-label="Find a permission" /></label>
         <select value="" onChange={(e) => copyFrom(e.target.value)} aria-label="Copy permissions from another role">
           <option value="">Copy from role…</option>
