@@ -300,11 +300,11 @@ export default function SprintPlanning() {
   return (
     <div className="content wide sp-page">
       <div className="page-head row wrap" style={{ marginBottom: 12 }}>
-        <div>
+        <div className="sp-head-title">
           <h1 style={{ margin: 0 }}>Sprint Board</h1>
           <p className="small muted" style={{ margin: '4px 0 0' }}>All tasks by sprint. Pick tasks into a sprint: select them and add, or drag them onto a sprint.</p>
         </div>
-        <span className="spacer" />
+        <div className="sp-head-actions">
         <div className="subtabs" role="tablist" aria-label="View">
           <button type="button" role="tab" aria-selected={view !== 'teams'} className={view !== 'teams' ? 'active' : ''} onClick={() => setParams({ view: '' })}>Tasks</button>
           <button type="button" role="tab" aria-selected={view === 'teams'} className={view === 'teams' ? 'active' : ''} onClick={() => setParams({ view: 'teams' })}>Teams</button>
@@ -313,6 +313,7 @@ export default function SprintPlanning() {
         <a className="btn sm" href={exportUrl} title={filtered ? 'Export CSV: the tasks in this list that match the filters' : 'Export CSV: the tasks in this list'} aria-label="Export CSV"><Icon name="download" /></a>
         <Link className="btn sm" to="/work-packages" title="Every task, in one list"><Icon name="list" />All Tasks</Link>
         {sl.data?.can_create && <button type="button" className="btn primary" onClick={() => setModal({ taskIds: selected })}><Icon name="plus" />New sprint{selected.length ? ` with ${selected.length} task${selected.length > 1 ? 's' : ''}` : ''}</button>}
+        </div>
       </div>
 
       <div className="filterbar sp-filters" role="group" aria-label="Filters">

@@ -1608,3 +1608,7 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .rm-tools { flex-wrap: nowrap; }
 .rm-tools .rm-name { flex: 0 1 240px; min-width: 140px; width: auto; font-weight: 600; }
 @media (max-width: 720px) { .rm-tools { flex-wrap: wrap; } .rm-tools .rm-name { flex-basis: 100%; } }
+/* Sprint Board header: title on the left, every button on one line on the right */
+.sp-head-title { flex: 1 1 280px; min-width: 0; }
+.sp-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; margin-left: auto; }
+.sp-head-actions > * { flex: none; white-space: nowrap; }
