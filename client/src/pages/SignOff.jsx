@@ -120,6 +120,49 @@ function UploadModal({ onClose, onDone }) {
   );
 }
 
+// Choose a section's HOD from the people in the app, or add a new person (name + email; the rest is set up later
+// in Administration → Users).
+function HodModal({ projectId, department, onClose, onSaved }) {
+  const { activeUsers, can, isAdmin, reloadMeta } = useApp();
+  const canAddUser = isAdmin || can('admin.users');
+  const [v, setV] = useState({ person: '', name: '', email: '' });
+  const [busy, run] = useAsync();
+  const set = (k) => (e) => setV(x => ({ ...x, [k]: e.target.value }));
+  const isNew = v.person === 'new';
+  const save = async () => {
+    const ok = await run(async () => {
+      let name;
+      if (isNew) {
+        name = v.name.trim();
+        await api.post('/admin/users', { name, email: v.email.trim(), role_ids: [] });
+      } else name = activeUsers.find(u => String(u.id) === v.person)?.name;
+      if (!name) throw new Error('Choose a person.');
+      await api.patch('/signoff/sections', { project_id: projectId, department, hod: name });
+      return true;
+    }, isNew ? 'User added and set as HOD' : 'HOD set');
+    if (ok) { if (isNew) reloadMeta?.(); onSaved(); }
+  };
+  return (
+    <Modal title={`HOD of ${department}`} onClose={onClose} onSubmit={save}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{isNew ? 'Add user and set HOD' : 'Set HOD'}</button></>}>
+      <Field label="Person">
+        <select value={v.person} onChange={set('person')} required autoFocus>
+          <option value="">Choose a person…</option>
+          {activeUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+          {canAddUser && <option value="new">New User…</option>}
+        </select>
+      </Field>
+      {isNew && (
+        <div className="form-grid">
+          <Field label="Name"><input type="text" value={v.name} onChange={set('name')} required placeholder="e.g. Surinder" /></Field>
+          <Field label="Email"><input type="email" value={v.email} onChange={set('email')} required placeholder="name@company.com" /></Field>
+        </div>
+      )}
+      {isNew && <p className="xs muted" style={{ margin: 0 }}>The user is created without a password or role, so they can't sign in yet. Set up the rest in Administration → Users.</p>}
+    </Modal>
+  );
+}
+
 // Add a section to a tab; "New tab" picks a project that has no sign-off yet.
 function SectionModal({ tabs, currentTab, onClose, onSaved }) {
   const { projects } = useApp();
@@ -220,6 +263,7 @@ export default function SignOff() {
   const { data, error, loading, reload } = useLoad(() => api.get('/signoff' + qs({ from: f.from || undefined, to: f.to || undefined, reviewer: f.reviewer || undefined, status: f.status || undefined })), [f.from, f.to, f.reviewer, f.status]);
   const [uploading, setUploading] = useState(false);
   const [addingSection, setAddingSection] = useState(false);
+  const [hodFor, setHodFor] = useState(null); // a section without an HOD
   const [, run] = useAsync();
   const tab = Number(sp.get('project')) || data?.tabs[0]?.id || null;
   const rows = useMemo(() => (data?.rows || []).filter(r => r.project_id === tab), [data, tab]);
@@ -286,7 +330,9 @@ export default function SignOff() {
                           ? <span className="xs muted">{rows.filter(r => r.department === d && r.reviewer_status === 'ok').length}/{rows.filter(r => r.department === d).length} ok</span>
                           : <span className="xs muted">0/0 No Task Added</span>}
                         <span className="spacer" />
-                        <span className="so-group-hod">HOD: <b>{hodOf(d) || '—'}</b></span>
+                        <span className="so-group-hod">HOD: <b>{hodOf(d) || '—'}</b>
+                          {!hodOf(d) && tabInfo?.can_edit && <button type="button" className="icon-btn sm so-hod-add" onClick={() => setHodFor(d)} title="Choose the HOD" aria-label={`Choose the HOD of ${d}`}><Icon name="plus" size={14} /></button>}
+                        </span>
                         {tabInfo?.can_edit && <button type="button" className="btn xs ghost" onClick={() => setEditing({ project_id: tab, department: d })}><Icon name="plus" size={13} />Add</button>}
                       </div></td></tr>,
                       ...rows.filter(r => r.department === d).map(r => (
@@ -321,6 +367,7 @@ export default function SignOff() {
       )}
       {taskPanel.panel}
       {editing && <EditModal item={editing} departments={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {hodFor && <HodModal projectId={tab} department={hodFor} onClose={() => setHodFor(null)} onSaved={() => { setHodFor(null); reload(); }} />}
       {addingSection && <SectionModal tabs={data?.tabs || []} currentTab={tab} onClose={() => setAddingSection(false)}
         onSaved={(pid) => { setAddingSection(false); setParam('project', String(pid)); reload(); }} />}
       {uploading && <UploadModal onClose={() => setUploading(false)} onDone={(n) => { setUploading(false); reload(); run(async () => {}, `${n} sign-off rows imported`); }} />}

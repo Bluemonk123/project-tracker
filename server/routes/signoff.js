@@ -177,6 +177,23 @@ r.post('/signoff/sections', (req, res) => {
   res.status(201).json({ ok: true });
 });
 
+// set a section's HOD (also fills rows of that section that have no HOD yet)
+r.patch('/signoff/sections', (req, res) => {
+  const b = req.body || {};
+  const pid = Number(b.project_id);
+  if (!get('SELECT id FROM projects WHERE id = ?', pid)) fail(400, 'Choose the tab (project).');
+  if (!canEdit(req, pid)) fail(403, 'You cannot change sign-offs in this project.');
+  const dept = txt(b.department, 80) || fail(400, 'Which section?');
+  const hod = txt(b.hod, 200) || fail(400, 'Choose the HOD.');
+  tx(() => {
+    run(`INSERT INTO signoff_departments(project_id, department, hod, position)
+         VALUES(?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM signoff_departments WHERE project_id = ?))
+         ON CONFLICT(project_id, department) DO UPDATE SET hod = excluded.hod`, pid, dept, hod, pid);
+    run("UPDATE signoff_items SET hod = ?, updated_at = datetime('now') WHERE project_id = ? AND department = ? AND COALESCE(hod, '') = ''", hod, pid, dept);
+  });
+  res.json({ ok: true });
+});
+
 // administrators: link rows to the tasks made from the sheets (also done after every import)
 r.post('/signoff/link-tasks', (req, res) => {
   if (!req.user.is_admin) fail(403, 'Only administrators can do this.');

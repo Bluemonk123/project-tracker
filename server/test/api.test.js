@@ -1338,3 +1338,13 @@ test('sign-off: add a section to a tab, or a new tab from a project without sign
   d = (await admin.get('/signoff')).data;
   assert.deepEqual(d.departments.filter(x => x.project_id === p.id).map(x => x.department), ['Procurement', 'Warehouse']);
 });
+
+test('sign-off: set a section HOD; rows without an HOD get it too', async () => {
+  const p = (await admin.post('/projects', { name: 'Signoff HOD', identifier: 'SHOD' })).data;
+  await admin.post('/signoff/import', { sheets: [{ project_id: p.id, sheet: 'X', department: 'Ops', rows: [{ module: 'A' }, { module: 'B', hod: 'Kept' }] }] });
+  assert.equal((await admin.patch('/signoff/sections', { project_id: p.id, department: 'Ops', hod: 'Neha' })).status, 200);
+  const d = (await admin.get('/signoff')).data;
+  assert.equal(d.departments.find(x => x.project_id === p.id && x.department === 'Ops').hod, 'Neha');
+  assert.deepEqual(d.rows.filter(x => x.project_id === p.id).map(x => x.hod).sort(), ['Kept', 'Neha']);
+  assert.equal((await admin.patch('/signoff/sections', { project_id: p.id, department: 'Ops', hod: '' })).status, 400);
+});
