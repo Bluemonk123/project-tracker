@@ -37,7 +37,8 @@ function CloudDisconnected({ size = 18 }) {
 }
 
 const CHECK_EVERY_MS = 15000;
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 10000;     // a slow answer is not a lost connection
+const FAILS_TO_DISCONNECT = 2; // one missed check (a network hiccup) does not show Disconnected
 
 // Shows whether this browser can reach the Project Tracker server.
 export default function ConnectionStatus() {
@@ -45,6 +46,7 @@ export default function ConnectionStatus() {
   const [online, setOnline] = useState(true);
   const [checkedAt, setCheckedAt] = useState(null);
   const prev = useRef(true);
+  const fails = useRef(0);
 
   const check = useCallback(async () => {
     let ok = false;
@@ -56,6 +58,9 @@ export default function ConnectionStatus() {
         ok = res.ok;
       } catch { ok = false; } finally { clearTimeout(t); }
     }
+    fails.current = ok ? 0 : fails.current + 1;
+    // offline in the browser shows at once; a server that doesn't answer only after two checks in a row
+    if (!ok && navigator.onLine !== false && fails.current < FAILS_TO_DISCONNECT) { setTimeout(check, 5000); return; }
     setOnline(ok);
     setCheckedAt(new Date());
     if (ok !== prev.current) {
