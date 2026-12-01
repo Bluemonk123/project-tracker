@@ -1360,3 +1360,32 @@ test('due dates switched off: new tasks get none, a due date sent is ignored, pr
   assert.equal((await admin.get(`/work-packages/${t.id}`)).data.due_date, null);
   await admin.patch('/admin/settings', { task_due_dates: true });
 });
+
+test('ending a sprint: unfinished tasks move to the chosen sprint in their stage (its projects added); ended sprints can move them later', async () => {
+  const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const pa = (await admin.post('/projects', { name: 'End A', identifier: 'ENDA' })).data;
+  const pb = (await admin.post('/projects', { name: 'End B', identifier: 'ENDB' })).data;
+  const meta = (await admin.get('/meta')).data;
+  const dev = meta.statuses.find(s => s.board_column === 'develop').id; const closed = meta.statuses.find(s => s.name === 'Closed').id;
+  const t1 = (await admin.post('/work-packages', { project_id: pa.id, subject: 'open in A', status_id: dev })).data;
+  const t2 = (await admin.post('/work-packages', { project_id: pa.id, subject: 'done in A', status_id: closed })).data;
+  const old = (await admin.post('/sprints', { project_ids: [pa.id], name: 'Old', start_date: d(-3), end_date: d(5), task_ids: [t1.id, t2.id] })).data;
+  const next = (await admin.post('/sprints', { project_ids: [pb.id], name: 'Next', start_date: d(1), end_date: d(10) })).data;
+  assert.equal((await admin.post(`/sprints/${old.id}/end`, { move_to: next.id })).status, 200);
+  let w1 = (await admin.get(`/work-packages/${t1.id}`)).data; const w2 = (await admin.get(`/work-packages/${t2.id}`)).data;
+  assert.equal(w1.sprint_id, next.id, 'unfinished task moved');
+  assert.equal(w1.status_id, dev, 'keeps its stage');
+  assert.equal(w2.sprint_id, old.id, 'closed task stays');
+  const sp = (await admin.get('/sprints')).data.sprints.find(s => s.id === next.id);
+  assert.ok(sp.project_ids.includes(pa.id), 'the task\'s project was added to the target sprint');
+  // a sprint that ended by date: move its open tasks afterwards
+  const t3 = (await admin.post('/work-packages', { project_id: pa.id, subject: 'left behind' })).data;
+  const past = (await admin.post('/sprints', { project_ids: [pa.id], name: 'Past', start_date: d(-3), end_date: d(5), task_ids: [t3.id] })).data;
+  await admin.post(`/sprints/${past.id}/end`, { move_to: 'keep' });
+  assert.equal((await admin.get('/sprints')).data.sprints.find(s => s.id === past.id).open_count, 1);
+  assert.equal((await admin.post(`/sprints/${past.id}/move-open`, {})).status, 400);
+  const mv = await admin.post(`/sprints/${past.id}/move-open`, { move_to: next.id });
+  assert.equal(mv.data.moved, 1);
+  w1 = (await admin.get(`/work-packages/${t3.id}`)).data;
+  assert.equal(w1.sprint_id, next.id);
+});

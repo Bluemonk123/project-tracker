@@ -463,7 +463,7 @@ export default function SprintPlanning() {
           {showEnded && ended.map(s => (
             <SprintGroup key={s.id} s={s} open={openSprint === s.id} onToggle={() => toggle(s.id)} focused={s.id === sprintFilter} tasks={bySprint.get(s.id) || []} over={over === `s${s.id}`} isAdmin={sl.data.is_admin} withProject={projectIds.length !== 1}
               dropProps={s.can_add ? dropProps(`s${s.id}`, (ids) => move(ids, s)) : {}}
-              onDragTask={dragStart} onRemove={(t) => move([t.id], null)} onEdit={() => setModal({ sprint: s })} onDelete={() => remove(s)} onChanged={reloadAll} />
+              onDragTask={dragStart} onRemove={(t) => move([t.id], null)} onEnd={() => setModal({ end: s })} onEdit={() => setModal({ sprint: s })} onDelete={() => remove(s)} onChanged={reloadAll} />
           ))}
         </aside>
       </div>
@@ -477,7 +477,7 @@ export default function SprintPlanning() {
           defaultVersion={oneProject && f.version_id && f.version_id !== 'none' ? Number(f.version_id) : ''}
           onClose={() => setModal(null)} onSaved={() => { setModal(null); reloadAll(); }} />
       )}
-      {modal?.end && <EndModal s={modal.end} open={(bySprint.get(modal.end.id) || []).filter(t => !t.is_closed).length} others={live.filter(x => x.id !== modal.end.id && modal.end.project_ids.every(pid => x.project_ids.includes(pid)))}
+      {modal?.end && <EndModal s={modal.end} open={modal.end.open_count ?? (bySprint.get(modal.end.id) || []).filter(t => !t.is_closed).length} others={live}
         onClose={() => setModal(null)} onDone={() => { setModal(null); reloadAll(); }} />}
       {taskPanel.panel}
     </div>
@@ -500,6 +500,7 @@ function SprintGroup({ s, open, onToggle, focused, tasks, over, isAdmin, withPro
         </button>
         <span className="spacer" />
         {s.state === 'current' && onEnd && s.can_end && <button type="button" className="btn xs" onClick={onEnd} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
+        {s.state === 'ended' && onEnd && s.can_end && s.open_count > 0 && <button type="button" className="btn xs" onClick={onEnd} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {s.open_count} unfinished</button>}
         <MoreMenu label={`More for ${s.name}`}>
           <a className="menu-item" href={exportUrl}><Icon name="download" size={15} />Export tasks</a>
           {s.can_manage && <button type="button" className="menu-item" onClick={onEdit}><Icon name="edit" size={15} />Edit sprint</button>}
@@ -579,25 +580,36 @@ function SprintModal({ sprint, taskIds, defaultProjects, defaultVersion, onClose
   );
 }
 
+// End a sprint, or (for a sprint that already ended by its date) move its unfinished tasks on. Asks where the
+// unfinished tasks go: they keep their stage; Closed and Rejected tasks stay in the sprint.
 export function EndModal({ s, open, others, onClose, onDone }) {
-  const [to, setTo] = useState('upcoming');
+  const ended = s.state === 'ended';
+  // the next sprint first: running ones, then planned ones by start day
+  const targets = [...others].filter(o => o.id !== s.id && o.state !== 'ended')
+    .sort((a, b) => (a.state === 'current' ? 0 : 1) - (b.state === 'current' ? 0 : 1) || String(b.start_date).localeCompare(String(a.start_date)));
+  const [to, setTo] = useState(targets[0] ? String(targets[0].id) : 'upcoming');
   const [busy, run] = useAsync();
-  const end = async () => {
-    const r = await run(() => api.post(`/sprints/${s.id}/end`, { move_to: to }), `${s.name} ended`);
+  const go = async () => {
+    const r = ended
+      ? await run(() => api.post(`/sprints/${s.id}/move-open`, { move_to: to }), 'Unfinished tasks moved')
+      : await run(() => api.post(`/sprints/${s.id}/end`, { move_to: to }), `${s.name} ended`);
     if (r) onDone();
   };
   return (
-    <Modal title={`End ${s.name} now`} onClose={onClose} onSubmit={end}
-      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>End sprint</button></>}>
-      <p className="small">The sprint ends today. {open ? <><b>{open}</b> of its tasks {open > 1 ? 'are' : 'is'} not finished.</> : 'All its tasks are finished.'}</p>
+    <Modal title={ended ? `Unfinished tasks of ${s.name}` : `End ${s.name}`} onClose={onClose} onSubmit={go}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || (ended && !open)}>{ended ? 'Move tasks' : 'End sprint'}</button></>}>
+      <p className="small">{ended ? 'This sprint has ended. ' : 'The sprint ends today. '}{open ? <><b>{open}</b> of its tasks {open > 1 ? 'are' : 'is'} not finished.</> : 'All its tasks are finished.'}</p>
       {open > 0 && (
-        <Field label="Unfinished tasks">
-          <select value={to} onChange={(e) => setTo(e.target.value)}>
-            <option value="upcoming">Back to "Not in a sprint"</option>
-            {others.map(o => <option key={o.id} value={o.id}>Move to {sprintOption(o)}</option>)}
-            <option value="keep">Keep them in {s.name}</option>
-          </select>
-        </Field>
+        <>
+          <Field label="Where should the unfinished tasks go?">
+            <select value={to} onChange={(e) => setTo(e.target.value)} autoFocus>
+              {targets.map(o => <option key={o.id} value={o.id}>Move to {sprintOption(o)}</option>)}
+              <option value="upcoming">Back to "Not in a sprint"</option>
+              {!ended && <option value="keep">Keep them in {s.name}</option>}
+            </select>
+          </Field>
+          <p className="xs muted" style={{ margin: 0 }}>Tasks keep their stage (New, In Design, In Develop, In Testing). Closed and Rejected tasks stay in {s.name}.</p>
+        </>
       )}
     </Modal>
   );

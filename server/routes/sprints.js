@@ -47,7 +47,7 @@ function withStats(req, s) {
   return { ...s, ...st, state, code: `SPR-${s.id}`, projects, project_ids: projects.map(p => p.id),
     project_name: projects.map(p => p.name).join(', ') || null, project_identifier: projects.map(p => p.identifier).join(', ') || null, version_name: v?.name || null,
     created_by_name: get('SELECT name FROM users WHERE id = ?', s.created_by)?.name || null,
-    can_manage: canManage(req, s), can_end: !!req.user.is_admin || s.created_by === req.user.id, can_add: !!req.user.is_admin || state !== 'ended' };
+    can_manage: canManage(req, s), can_end: !!req.user.is_admin || s.created_by === req.user.id, open_count: get("SELECT COUNT(*) AS n FROM work_packages wp JOIN statuses st ON st.id = wp.status_id WHERE wp.sprint_id = ? AND st.is_closed = 0", s.id).n, can_add: !!req.user.is_admin || state !== 'ended' };
 }
 
 // Sprints covering a project the person can see, in order of their scheduled dates.
@@ -202,34 +202,50 @@ r.post('/sprints/:id/start', (req, res) => {
   res.json(withStats(req, loadSprint(s.id)));
 });
 
-// End now: the sprint ends today. Its unfinished tasks go back to the upcoming tasks, or into another sprint.
-r.post('/sprints/:id/end', (req, res) => {
-  const s = loadSprint(Number(req.params.id)) || fail(404, 'Sprint not found.');
-  if (!req.user.is_admin && s.created_by !== req.user.id) fail(403, 'Only the person who created this sprint, or an administrator, can end it.');
-  if (sprintState(s) === 'ended') fail(400, 'This sprint has already ended.');
-  const moveTo = req.body?.move_to;
+// The unfinished tasks of a sprint (not Closed / Rejected) go to another sprint, back to "Not in a sprint", or stay.
+// They keep their stage. A target sprint that doesn't have a task's project gets it added (unless it is tied to a version).
+function moveOpenTasks(req, s, moveTo) {
+  if (moveTo === 'keep') return 0;
   let target = null;
-  if (moveTo !== undefined && moveTo !== null && moveTo !== 'upcoming' && moveTo !== 'keep') {
+  if (moveTo !== undefined && moveTo !== null && moveTo !== 'upcoming') {
     target = loadSprint(Number(moveTo)) || fail(400, 'That sprint does not exist.');
     if (target.id === s.id || sprintState(target) === 'ended') fail(400, 'Choose a sprint that has not ended.');
-    // the target must cover the projects of the unfinished tasks
     const tp = sprintProjectIds(target.id);
     const need = all('SELECT DISTINCT wp.project_id AS id, p.name FROM work_packages wp JOIN statuses st ON st.id = wp.status_id JOIN projects p ON p.id = wp.project_id WHERE wp.sprint_id = ? AND st.is_closed = 0', s.id);
     const missing = need.filter(x => !tp.includes(x.id));
-    if (missing.length) fail(400, `${target.name} does not include ${missing.map(x => x.name).join(', ')}, so those unfinished tasks cannot move into it.`);
+    if (missing.length && target.version_id) fail(400, `${target.name} is tied to a version and does not include ${missing.map(x => x.name).join(', ')}, so those unfinished tasks cannot move into it.`);
+    for (const m of missing) run('INSERT OR IGNORE INTO sprint_projects(sprint_id, project_id) VALUES(?, ?)', target.id, m.id);
   }
+  const open = all('SELECT wp.id FROM work_packages wp JOIN statuses st ON st.id = wp.status_id WHERE wp.sprint_id = ? AND st.is_closed = 0', s.id);
+  for (const w of open) {
+    run("UPDATE work_packages SET sprint_id = ?, version_id = COALESCE(?, version_id), updated_at = datetime('now') WHERE id = ?", target?.id ?? null, target?.version_id ?? null, w.id);
+    run('INSERT INTO journals(wp_id, user_id, notes, changes) VALUES(?,?,?,?)', w.id, req.user.id, null, JSON.stringify({ sprint_id: [s.id, target?.id ?? null] }));
+  }
+  return open.length;
+}
+const canEnd = (req, s) => !!req.user.is_admin || s.created_by === req.user.id;
+
+// End now: the sprint ends today; its unfinished tasks go where the person chose.
+r.post('/sprints/:id/end', (req, res) => {
+  const s = loadSprint(Number(req.params.id)) || fail(404, 'Sprint not found.');
+  if (!canEnd(req, s)) fail(403, 'Only the person who created this sprint, or an administrator, can end it.');
+  if (sprintState(s) === 'ended') fail(400, 'This sprint has already ended.');
   const t = todayISO();
   tx(() => {
     run("UPDATE sprints SET ended_at = datetime('now'), end_date = MIN(end_date, ?), start_date = MIN(start_date, ?) WHERE id = ?", t, t, s.id);
-    if (moveTo !== 'keep') {
-      const open = all('SELECT wp.id FROM work_packages wp JOIN statuses st ON st.id = wp.status_id WHERE wp.sprint_id = ? AND st.is_closed = 0', s.id);
-      for (const w of open) {
-        run("UPDATE work_packages SET sprint_id = ?, version_id = COALESCE(?, version_id), updated_at = datetime('now') WHERE id = ?", target?.id ?? null, target?.version_id ?? null, w.id);
-        run('INSERT INTO journals(wp_id, user_id, notes, changes) VALUES(?,?,?,?)', w.id, req.user.id, null, JSON.stringify({ sprint_id: [s.id, target?.id ?? null] }));
-      }
-    }
+    moveOpenTasks(req, s, req.body?.move_to);
   });
   res.json(withStats(req, loadSprint(s.id)));
+});
+
+// A sprint that ended by its date with tasks still open: move those tasks on afterwards.
+r.post('/sprints/:id/move-open', (req, res) => {
+  const s = loadSprint(Number(req.params.id)) || fail(404, 'Sprint not found.');
+  if (!canEnd(req, s)) fail(403, 'Only the person who created this sprint, or an administrator, can move its unfinished tasks.');
+  if (req.body?.move_to === undefined || req.body.move_to === 'keep') fail(400, 'Choose where the unfinished tasks go.');
+  let moved = 0;
+  tx(() => { moved = moveOpenTasks(req, s, req.body.move_to); });
+  res.json({ ok: true, moved });
 });
 
 // Deleting a sprint sends its tasks back to the upcoming tasks.

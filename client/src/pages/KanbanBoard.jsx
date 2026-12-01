@@ -414,6 +414,7 @@ export default function KanbanBoard({ project }) {
           {sprint?.state === 'planned' && sprint.can_manage && <SprintSchedule s={sprint} onChanged={() => { sl.reload(); reload(); }} />}
           <span className="spacer" />
           {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
+          {sprint?.state === 'ended' && sprint.can_end && sprint.open_count > 0 && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {sprint.open_count} unfinished</button>}
           <Link to="/sprint-planning" className="btn sm" title="Open the Sprint Board"><Icon name="flag" size={14} />Sprint Board</Link>
         </div>
         </div>
@@ -552,7 +553,7 @@ export default function KanbanBoard({ project }) {
           })}
         </div>
       )}
-      {ending && sprint && <EndModal s={sprint} open={rows.filter(r => !r.is_closed).length} others={sprints.filter(x => x.id !== sprint.id && x.state !== 'ended' && x.project_id === sprint.project_id)}
+      {ending && sprint && <EndModal s={sprint} open={sprint.open_count ?? rows.filter(r => !r.is_closed).length} others={sprints.filter(x => x.id !== sprint.id && x.state !== 'ended')}
         onClose={() => setEnding(false)} onDone={() => { setEnding(false); set({ sprint: '' }); sl.reload(); reload(); }} />}
       <HoverGlow />
       {ticketOpen && (
