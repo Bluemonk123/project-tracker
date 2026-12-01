@@ -22,7 +22,10 @@ const BASE_SELECT = `
     v.name AS version_name, c.name AS category_name, sp.name AS sprint_name,
     par.subject AS parent_subject, p.identifier || '-' || par.number AS parent_key,
     (SELECT COUNT(*) FROM work_packages ch WHERE ch.parent_id = wp.id) AS children_count,
-    (SELECT COALESCE(SUM(te.hours), 0) FROM time_entries te WHERE te.wp_id = wp.id) AS spent_hours
+    (SELECT COALESCE(SUM(te.hours), 0) FROM time_entries te WHERE te.wp_id = wp.id) AS spent_hours,
+    -- not in a sprint now: the sprint it last came out of (from its history), shown as "from SPR-3"
+    CASE WHEN wp.sprint_id IS NULL THEN (SELECT CAST(json_extract(j.changes, '$.sprint_id[0]') AS INTEGER) FROM journals j
+      WHERE j.wp_id = wp.id AND j.changes LIKE '%"sprint_id"%' ORDER BY j.id DESC LIMIT 1) END AS from_sprint_id
   FROM work_packages wp
   JOIN projects p ON p.id = wp.project_id
   JOIN types t ON t.id = wp.type_id

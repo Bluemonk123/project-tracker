@@ -410,7 +410,7 @@ export default function SprintPlanning() {
                     <td><TypeLabel name={r.type_name} color={r.type_color} /></td>
                     <td className="subject">
                       <TaskLink id={r.id} className="ellipsis" style={{ color: 'var(--ink)' }} title={r.subject}>{r.subject}</TaskLink>
-                      <div className="xs muted ellipsis">{r.project_name}{r.module ? <> · <span className="wl-module">{r.module}</span></> : null}</div>
+                      <div className="xs muted ellipsis">{!r.sprint_id && r.from_sprint_id ? <span className="sp-from" title={`Came back from ${(sprints.find(x => x.id === r.from_sprint_id)?.name) || sprintCode(r.from_sprint_id)}`}>from {sprintCode(r.from_sprint_id)}</span> : null}{r.project_name}{r.module ? <> · <span className="wl-module">{r.module}</span></> : null}</div>
                     </td>
                     <td>{r.sprint_id
                       ? <span className="sp-stage-pill" style={{ '--sc': r.status_color }} title={r.status_name}>{STAGE_NAME[r.board_column] || r.status_name}</span>

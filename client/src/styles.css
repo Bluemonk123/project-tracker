@@ -1628,3 +1628,4 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-embedded { max-width: none; padding-top: 8px; }
 .wp-embed-bar { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 8px 0; background: var(--paper); }
 .so-hod-add { margin-left: 4px; vertical-align: middle; }
+.sp-from { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #8a4b00; background: #fdebd3; border: 1px solid #f3c58f; }

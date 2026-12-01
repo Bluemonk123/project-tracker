@@ -1409,6 +1409,8 @@ test('a sprint that ends by its date sends unfinished tasks back to Not in a spr
   assert.equal(wa.sprint_id, null, 'back to Not in a sprint');
   assert.equal(wa.status_id, testing, 'keeps its stage');
   assert.equal((await admin.get(`/work-packages/${b.id}`)).data.sprint_id, sp.id, 'rejected task stays');
+  const unpicked = (await admin.get(`/work-packages?project_id=${p.id}&sprint_id=none&status=open`)).data.rows;
+  assert.equal(unpicked.find(r => r.id === a.id).from_sprint_id, sp.id, 'shows where it came back from');
   const alerts = (await admin.get('/notifications')).data.filter(n => n.reason === 'sprint_ended');
   assert.ok(alerts.some(n => n.message.includes('Ran out ended with 1 unfinished task')));
   // handled once: a task put back in later is not moved again
