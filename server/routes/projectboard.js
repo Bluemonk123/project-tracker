@@ -45,8 +45,8 @@ const DEFAULT_BOARD = {
   live_version: null, live_phase: null,
   customer_demo: null, customer_approval: null, customer_interaction: null,
   customer_details: {},
-  hosting: { staging: '', production: '' },
-  repository: { staging: '', production: '' },
+  hosting: { localhost: '', staging: '', production: '' },
+  repository: { localhost: '', staging: '', production: '' },
   environments: [],
 };
 function readBoard(p) {
@@ -78,8 +78,10 @@ function mergeBoard(cur, b) {
     next.customer_details = Object.fromEntries(DETAIL_KEYS.map(k => [k, text(b.customer_details[k], k === 'address' || k === 'notes' ? 1000 : 200)]).filter(([, v]) => v));
     if (next.customer_details.website) next.customer_details.website = link(next.customer_details.website, 'Website');
   }
-  if (b.hosting) next.hosting = { staging: link(b.hosting.staging, 'Hosting (staging)'), production: link(b.hosting.production, 'Hosting (production)') };
-  if (b.repository) next.repository = { staging: link(b.repository.staging, 'Code repository (staging)'), production: link(b.repository.production, 'Code repository (production)') };
+  // One link per environment; environments not sent keep their saved link.
+  const links = (val, saved, label) => Object.fromEntries(ENVIRONMENTS.map(e => [e, e in val ? link(val[e], `${label} (${e})`) : (saved?.[e] || '')]));
+  if (b.hosting) next.hosting = links(b.hosting, cur.hosting, 'Hosting');
+  if (b.repository) next.repository = links(b.repository, cur.repository, 'Code repository');
   if (Array.isArray(b.environments)) next.environments = ENVIRONMENTS.filter(e => b.environments.includes(e));
   return next;
 }

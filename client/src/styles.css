@@ -1665,3 +1665,5 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .ps-pick.on.done { background: #E3F2DC; }
 .ps-pick.on.pending { background: #FDE9C8; }
 @media (max-width: 560px) { .ps-stages { grid-template-columns: 1fr; } .ps-stages-head.second { display: none; } .ps-stages > :nth-child(even) { border-left: 0; } }
+.pb-envmeta { border-bottom: 1px solid var(--line); }
+.pb-rn-latest { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; margin-left: 8px; }

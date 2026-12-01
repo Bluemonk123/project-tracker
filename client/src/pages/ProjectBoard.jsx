@@ -5,7 +5,7 @@ import { useApp, useLoad } from '../context.jsx';
 import Icon from '../components/Icon.jsx';
 import { STATUS, POSITION_ORDER, POSITION_SHORT } from '../components/KeyPeople.jsx';
 import { Loading, ErrorBox, Empty, Field, Modal, Markdown, MarkdownEditor, Person, ProjectStatus, Popover, MoreMenu, UserSelect, confirmDialog, useAsync } from '../components/ui.jsx';
-import { fmtSize, timeAgo, fmtDateTime, fmtDate } from '../lib/format.js';
+import { fmtSize, timeAgo, fmtDateTime } from '../lib/format.js';
 import { OccupancySelect } from './project/Members.jsx';
 import { StatusTag, TechModal } from './project/Technologies.jsx';
 
@@ -48,7 +48,7 @@ function ProjectSheet({ projectId }) {
       <div className="stack">
         <Approvals data={data} reload={reload} />
         <Documents data={data} reload={reload} />
-        <TechCard project={data.project} data={data} reloadBoard={reload} />
+        <TechCard project={data.project} />
         <ReleaseNotes data={data} reload={reload} />
         <ProjectTeam data={data} reload={reload} />
       </div>
@@ -56,9 +56,7 @@ function ProjectSheet({ projectId }) {
   );
 }
 
-const TONE = { Yes: 'ok', No: 'danger', Pending: 'warn', Scheduled: 'warn', 'In Process': 'warn' };
-
-// One card: brief, Go live, Delivery, Customer. (Hosting, repository and environments are in the Technologies card.)
+// One card: environments with their hosting and repository links, the brief, and Delivery.
 function ProjectDetails({ data, reload }) {
   const { project: p, board, delivery, can } = data;
   const [modal, setModal] = useState(null);
@@ -68,34 +66,32 @@ function ProjectDetails({ data, reload }) {
   const edit = (kind, label = 'Edit') => can.brief && (
     <button type="button" className="btn sm ghost pb-edit" onClick={() => setModal(kind)} aria-label={`${label}`}><Icon name="edit" size={14} />{label}</button>
   );
-  const status = (key, options, label) => (can.brief ? (
-    <select className={`pb-select ${TONE[board[key]] || ''}`} value={board[key] || ''} aria-label={label}
-      onChange={(e) => saveBoard({ [key]: e.target.value || null }, `${label}: ${e.target.value || 'not set'}`)}>
-      <option value="">Not set</option>{options.map(o => <option key={o} value={o}>{o}</option>)}
-    </select>
-  ) : <span className={`pb-tag ${TONE[board[key]] || 'muted'}`}>{board[key] || 'Not set'}</span>);
   const testingLink = `/projects/${p.identifier}/work-packages?status=${delivery.testing_status_ids.join(',') || 'open'}`;
-  const r = delivery.release;
-  const latestNote = data.release_notes[0];
+  const [linkModal, setLinkModal] = useState(null); // 'hosting' | 'repository'
+  const envs = board.environments || [];
+  const linksBtn = (kind) => can.brief && envs.length > 0 && <button type="button" className="btn sm ghost pb-edit" onClick={() => setLinkModal(kind)}><Icon name="edit" size={14} />Links</button>;
   return (
     <section className="panel pb-card">
       <div className="panel-head">
         <h3>{p.name}</h3>
         <div className="actions"><ProjectStatus status={p.status} /><Link className="btn sm ghost" to={`/projects/${p.identifier}`}>Open project</Link></div>
       </div>
+      <div className="pb-tech-meta pb-envmeta">
+        <PbRow label="Environment">
+          <EnvPicker value={envs} options={data.options.environments} disabled={!can.brief}
+            onChange={(v) => saveBoard({ environments: v }, 'Environments saved')} />
+        </PbRow>
+        <PbRow label="Hosting" action={linksBtn('hosting')}><LinkPair v={board.hosting} envs={envs} /></PbRow>
+        <PbRow label="Code repository" action={linksBtn('repository')}><LinkPair v={board.repository} envs={envs} /></PbRow>
+      </div>
+      {linkModal && (
+        <LinksModal title={linkModal === 'hosting' ? 'Hosting' : 'Code repository'} value={board[linkModal]} envs={envs} onClose={() => setLinkModal(null)}
+          onSave={(v) => saveBoard({ [linkModal]: v }, `${linkModal === 'hosting' ? 'Hosting' : 'Code repository'} links saved`)} />
+      )}
       <div className="pb-brief">
         {p.description ? <Markdown text={p.description} /> : <span className="muted small">No project brief yet.</span>}
         {edit('brief', p.description ? 'Edit brief' : 'Add brief')}
       </div>
-
-      <PbGroup title="Go live">
-        <PbRow label="Live version" action={edit('golive')}>
-          <div className="pb-pair">
-            <span><span className="xs soft">Delivered version</span><b className={board.live_version ? '' : 'muted'}>{board.live_version || 'Not Yet'}</b></span>
-            <span><span className="xs soft">Delivered phase</span><b className={board.live_phase ? '' : 'muted'}>{board.live_phase || 'Not Yet'}</b></span>
-          </div>
-        </PbRow>
-      </PbGroup>
 
       <PbGroup title="Delivery">
         <PbRow label="Task management">
@@ -113,44 +109,10 @@ function ProjectDetails({ data, reload }) {
         <PbRow label="UAT testing">
           <Link className="pb-count-link" to={testingLink}>{delivery.testing}<span> in testing</span></Link>
         </PbRow>
-        <PbRow label="Release notes">
-          {latestNote ? <>
-            <button type="button" className="pb-count-link as-btn" onClick={() => window.dispatchEvent(new Event('pb-open-release-notes'))}><Icon name="flag" size={14} />{latestNote.version}</button>
-            <span className="xs soft">{latestNote.name} · {timeAgo(latestNote.created_at)}</span>
-          </> : r ? <button type="button" className="pb-count-link as-btn" onClick={() => setModal('release')}><Icon name="flag" size={14} />{r.name}</button>
-            : <span className="muted small">No release yet</span>}
-          {!latestNote && r && <span className="xs soft">{r.status === 'closed' ? 'Released' : r.status === 'locked' ? 'Locked' : 'Planned'}{r.due_date ? ` ${fmtDate(r.due_date, { year: true })}` : ''}</span>}
-        </PbRow>
-      </PbGroup>
-
-      <PbGroup title="Customer">
-        <PbRow label="Customer name" action={edit('customer', p.customer_name ? 'Details' : 'Add details')}>
-          <div style={{ minWidth: 0 }}>
-            <b className={p.customer_name ? '' : 'muted'}>{p.customer_name || 'Not set'}</b>
-            {(board.customer_details.contact_person || board.customer_details.email || board.customer_details.phone) && (
-              <div className="xs soft">{[board.customer_details.contact_person, board.customer_details.email, board.customer_details.phone].filter(Boolean).join(' · ')}</div>
-            )}
-          </div>
-        </PbRow>
-        <PbRow label="Customer user roles" action={edit('personas', data.customer_roles.length ? 'Edit' : 'Add personas')}>
-          {data.customer_roles.length ? (
-            <div className="row wrap" style={{ gap: 6 }}>
-              {data.customer_roles.map((x, i) => <button key={x.id} type="button" className="pb-chip" onClick={() => setModal({ persona: i })} title="See this persona">{x.name}</button>)}
-            </div>
-          ) : <span className="muted small">No user personas yet</span>}
-        </PbRow>
-        <PbRow label="Customer demo">{status('customer_demo', data.options.demo, 'Customer demo')}</PbRow>
-        <PbRow label="Customer approval">{status('customer_approval', data.options.yes_no_pending, 'Customer approval')}</PbRow>
-        <PbRow label="Customer interaction">{status('customer_interaction', data.options.yes_no_pending, 'Customer interaction')}</PbRow>
       </PbGroup>
 
       {modal === 'brief' && <BriefModal p={p} onClose={() => setModal(null)} onSave={(d) => save({ description: d }, 'Brief saved')} />}
-      {modal === 'golive' && <GoLiveModal board={board} onClose={() => setModal(null)} onSave={(b) => saveBoard(b, 'Live version saved')} />}
-      {modal === 'release' && r && <ReleaseModal r={r} p={p} onClose={() => setModal(null)} />}
       {modal === 'modules' && <ModulesModal p={p} onClose={() => setModal(null)} onChanged={reload} />}
-      {modal === 'customer' && <CustomerModal p={p} board={board} onClose={() => setModal(null)} onSave={save} />}
-      {modal === 'personas' && <PersonasModal roles={data.customer_roles} onClose={() => setModal(null)} onSave={(roles) => save({ customer_roles: roles }, 'Personas saved')} />}
-      {modal?.persona !== undefined && <PersonaView persona={data.customer_roles[modal.persona]} onClose={() => setModal(null)} onEdit={can.brief ? () => setModal('personas') : null} />}
     </section>
   );
 }
@@ -185,18 +147,20 @@ const PbRow = ({ label, action, children }) => (
   </div>
 );
 const short = (u) => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
-const LinkPair = ({ v }) => (
+const ENV_LABEL = { localhost: 'Localhost', staging: 'Staging', production: 'Production' };
+// One link per environment chosen above (Localhost, Staging, Production).
+const LinkPair = ({ v, envs }) => (!envs.length ? <span className="muted small">Choose an environment first</span> : (
   <div className="pb-links">
-    {['staging', 'production'].map(k => (
-      <span key={k}><span className="xs soft">{k === 'staging' ? 'Staging' : 'Production'}</span>
+    {envs.map(k => (
+      <span key={k}><span className="xs soft">{ENV_LABEL[k]}</span>
         {v[k] ? <a href={v[k]} target="_blank" rel="noreferrer noopener" title={v[k]}>{short(v[k])}</a> : <span className="muted small">Not added</span>}
       </span>
     ))}
   </div>
-);
+));
 
 function EnvPicker({ value, options, onChange, disabled }) {
-  const LABEL = { localhost: 'Localhost', staging: 'Staging', production: 'Production' };
+  const LABEL = ENV_LABEL;
   if (disabled) return value.length ? <div className="row wrap" style={{ gap: 6 }}>{value.map(e => <span key={e} className="pb-chip static">{LABEL[e]}</span>)}</div> : <span className="muted small">None selected</span>;
   return (
     <Popover align="left" trigger={({ toggle, open }) => (
@@ -227,110 +191,16 @@ function BriefModal({ p, onClose, onSave }) {
   );
 }
 
-function GoLiveModal({ board, onClose, onSave }) {
-  const [f, setF] = useState({ live_version: board.live_version || '', live_phase: board.live_phase || '' });
-  return (
-    <Modal title="Live version" onClose={onClose} onSubmit={async () => { await onSave(f); onClose(); }} footer={<>
-      <button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Save</button>
-    </>}>
-      <div className="form-grid">
-        <Field label="Delivered version" hint="Leave empty for “Not Yet”."><input type="text" value={f.live_version} maxLength={50} placeholder="e.g. 2.1" autoFocus onChange={(e) => setF({ ...f, live_version: e.target.value })} /></Field>
-        <Field label="Delivered phase" hint="Leave empty for “Not Yet”."><input type="text" value={f.live_phase} maxLength={50} placeholder="e.g. 2" onChange={(e) => setF({ ...f, live_phase: e.target.value })} /></Field>
-      </div>
-    </Modal>
-  );
-}
-
-function ReleaseModal({ r, p, onClose }) {
-  return (
-    <Modal title={`Release notes: ${r.name}`} wide onClose={onClose} footer={<>
-      <Link className="btn" to={`/projects/${p.identifier}/roadmap`}>Open roadmap</Link>
-      <button type="button" className="btn primary" onClick={onClose}>Close</button>
-    </>}>
-      <p className="small soft" style={{ marginTop: 0 }}>{r.status === 'closed' ? 'Released' : r.status === 'locked' ? 'Locked' : 'Planned'}{r.due_date ? ` · ${fmtDate(r.due_date, { year: true })}` : ''}</p>
-      {r.description ? <Markdown text={r.description} /> : <p className="muted">No release notes written for this version yet. Add them as the version's description on the Roadmap.</p>}
-    </Modal>
-  );
-}
-
-function CustomerModal({ p, board, onClose, onSave }) {
-  const d = board.customer_details || {};
-  const [name, setName] = useState(p.customer_name || '');
-  const [f, setF] = useState({ contact_person: '', designation: '', email: '', phone: '', website: '', address: '', notes: '', ...d });
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  return (
-    <Modal title="Customer details" wide onClose={onClose} onSubmit={async () => { await onSave({ customer_name: name, board: { customer_details: f } }, 'Customer saved'); onClose(); }} footer={<>
-      <button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Save</button>
-    </>}>
-      <div className="form-grid">
-        <Field label="Customer name" className="span-2"><input type="text" value={name} maxLength={200} autoFocus placeholder="e.g. Acme Retail Pvt Ltd" onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Contact person"><input type="text" value={f.contact_person} onChange={set('contact_person')} /></Field>
-        <Field label="Designation"><input type="text" value={f.designation} onChange={set('designation')} placeholder="e.g. IT Head" /></Field>
-        <Field label="Email"><input type="email" value={f.email} onChange={set('email')} /></Field>
-        <Field label="Phone"><input type="tel" value={f.phone} onChange={set('phone')} /></Field>
-        <Field label="Website" className="span-2"><input type="url" value={f.website} onChange={set('website')} placeholder="https://" /></Field>
-        <Field label="Address" className="span-2"><textarea rows={2} value={f.address} onChange={set('address')} /></Field>
-        <Field label="Notes" className="span-2"><textarea rows={3} value={f.notes} onChange={set('notes')} /></Field>
-      </div>
-    </Modal>
-  );
-}
-
-const PERSONA_FIELDS = [['pain_points', 'Pain points'], ['challenges', 'Challenges'], ['touch_points', 'Touch points']];
-function PersonasModal({ roles, onClose, onSave }) {
-  const blank = { name: '', pain_points: '', challenges: '', touch_points: '' };
-  const [list, setList] = useState(roles.length ? roles.map(r => ({ ...blank, ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v ?? ''])) })) : [blank]);
-  const set = (i, k, v) => setList(ls => ls.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  return (
-    <Modal title="Customer user roles: personas" wide onClose={onClose} onSubmit={async () => { await onSave(list.filter(x => x.name.trim())); onClose(); }} footer={<>
-      <button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Save</button>
-    </>}>
-      <div className="stack">
-        {list.map((x, i) => (
-          <fieldset key={i} className="pb-persona-edit">
-            <div className="row" style={{ alignItems: 'flex-end' }}>
-              <Field label="Name" className="grow"><input type="text" value={x.name} maxLength={100} placeholder="e.g. Store manager" onChange={(e) => set(i, 'name', e.target.value)} /></Field>
-              <button type="button" className="btn icon sm ghost" aria-label={`Remove persona ${i + 1}`} onClick={() => setList(ls => ls.filter((_, j) => j !== i))}><Icon name="trash" size={15} /></button>
-            </div>
-            <div className="form-grid three">
-              {PERSONA_FIELDS.map(([k, label]) => (
-                <Field key={k} label={label}><textarea rows={3} value={x[k]} onChange={(e) => set(i, k, e.target.value)} /></Field>
-              ))}
-            </div>
-          </fieldset>
-        ))}
-        <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setList(ls => [...ls, blank])}><Icon name="plus" size={15} />Add persona</button>
-      </div>
-    </Modal>
-  );
-}
-
-function PersonaView({ persona, onClose, onEdit }) {
-  if (!persona) return null;
-  return (
-    <Modal title={persona.name} onClose={onClose} footer={<>
-      {onEdit && <button type="button" className="btn" onClick={onEdit}><Icon name="edit" size={15} />Edit personas</button>}
-      <button type="button" className="btn primary" onClick={onClose}>Close</button>
-    </>}>
-      <div className="stack">
-        {persona.description && <p style={{ margin: 0 }}>{persona.description}</p>}
-        {PERSONA_FIELDS.map(([k, label]) => (
-          <div key={k}><div className="xs soft" style={{ fontWeight: 600 }}>{label}</div><div className="pre-wrap">{persona[k] || <span className="muted">Not written yet</span>}</div></div>
-        ))}
-      </div>
-    </Modal>
-  );
-}
-
-function LinksModal({ title, value, onClose, onSave }) {
-  const [f, setF] = useState({ staging: value.staging || '', production: value.production || '' });
+function LinksModal({ title, value, envs, onClose, onSave }) {
+  const [f, setF] = useState(Object.fromEntries(envs.map(k => [k, value[k] || ''])));
   return (
     <Modal title={`${title} links`} onClose={onClose} onSubmit={async () => { await onSave(f); onClose(); }} footer={<>
       <button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Save</button>
     </>}>
       <div className="stack">
-        <Field label="Staging"><input type="url" value={f.staging} autoFocus placeholder="https://" onChange={(e) => setF({ ...f, staging: e.target.value })} /></Field>
-        <Field label="Production"><input type="url" value={f.production} placeholder="https://" onChange={(e) => setF({ ...f, production: e.target.value })} /></Field>
+        {envs.map((k, i) => (
+          <Field key={k} label={ENV_LABEL[k]}><input type="url" value={f[k]} autoFocus={i === 0} placeholder={k === 'localhost' ? 'http://localhost:3000' : 'https://'} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>
+        ))}
       </div>
     </Modal>
   );
@@ -634,18 +504,13 @@ function ModulesModal({ p, onClose, onChanged }) {
 }
 
 // The project's technologies with how current each version is (moved here from the sidebar).
-function TechCard({ project, data: boardData, reloadBoard }) {
-  const { board, can: bcan } = boardData;
-  const [linkModal, setLinkModal] = useState(null); // 'hosting' | 'repository'
-  const [, runSave] = useAsync();
-  const saveBoard = async (b, msg) => { if (await runSave(() => api.put(`/projects/${project.id}/board-info`, { board: b }), msg)) reloadBoard(); };
+function TechCard({ project }) {
   const [, runDel] = useAsync();
   const del = async (t) => {
     if (await confirmDialog({ title: `Delete ${t.name}?`, message: `${t.name} is removed from ${project.name}'s technologies.`, confirmLabel: 'Delete', danger: true })) {
       if (await runDel(() => api.del(`/technologies/${t.id}`), `${t.name} deleted`)) reload();
     }
   };
-  const linksBtn = (kind) => bcan.brief && <button type="button" className="btn sm ghost pb-edit" onClick={() => setLinkModal(kind)}><Icon name="edit" size={14} />Links</button>;
   const force = useRef(false);
   const { data, error, loading, reload } = useLoad(() => {
     const refresh = force.current; force.current = false;
@@ -692,18 +557,6 @@ function TechCard({ project, data: boardData, reloadBoard }) {
             ))}
           </ul>
         </>
-      )}
-      <div className="pb-tech-meta">
-        <PbRow label="Hosting" action={linksBtn('hosting')}><LinkPair v={board.hosting} /></PbRow>
-        <PbRow label="Code repository" action={linksBtn('repository')}><LinkPair v={board.repository} /></PbRow>
-        <PbRow label="Environment">
-          <EnvPicker value={board.environments} options={boardData.options.environments} disabled={!bcan.brief}
-            onChange={(v) => saveBoard({ environments: v }, 'Environments saved')} />
-        </PbRow>
-      </div>
-      {linkModal && (
-        <LinksModal title={linkModal === 'hosting' ? 'Hosting' : 'Code repository'} value={board[linkModal]} onClose={() => setLinkModal(null)}
-          onSave={(v) => saveBoard({ [linkModal]: v }, `${linkModal === 'hosting' ? 'Hosting' : 'Code repository'} links saved`)} />
       )}
       <div className="panel-body xs" style={{ borderTop: '1px solid var(--line)', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         <Link to={`/projects/${project.identifier}/technologies`}>Open the full list</Link>
@@ -797,6 +650,7 @@ function ReleaseNotes({ data, reload }) {
           <Icon name="chevronRight" size={16} className="pb-acc-chev" />
           <h3>Release notes {list.length > 0 && <span className="pb-count">{list.length}</span>}</h3>
         </button>
+        {list[0] && <span className="pb-rn-latest" title={`${list[0].name} · added ${timeAgo(list[0].created_at)}`}><span className="xs soft">Latest</span><span className="pb-rn-ver">{list[0].version}</span></span>}
         <div className="actions">{canEdit && <button type="button" className="btn sm" onClick={() => { setOpen(true); setModal({}); }}><Icon name="plus" size={15} />Add</button>}</div>
       </div>
       {open && (!list.length ? <div className="panel-body muted small">No release notes yet.{canEdit && ' Choose Add to add a document name and version.'}</div> : (
