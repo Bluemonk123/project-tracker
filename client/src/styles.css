@@ -1632,6 +1632,8 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .so-task:hover, .so-sprint:hover { border-color: currentColor; text-decoration: none; }
 .so-task.closed { color: var(--ink-3, #8a94a3); text-decoration: line-through; }
 .so-sprint { color: var(--ink-2); }
+.so-sprints { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.so-sprints .so-sprint { margin: 0; }
 .so-drawer { padding: 0; }
 .wp-embedded { max-width: none; padding-top: 8px; }
 .wp-embed-bar { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 8px 0; background: var(--paper); }

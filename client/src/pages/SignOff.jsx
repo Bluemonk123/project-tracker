@@ -297,6 +297,46 @@ function EditModal({ item, departments, onClose, onSaved }) {
   );
 }
 
+// A row's linked tasks: rejected ones are hidden when the row has any other task, shown only when they're all it has.
+const isRejected = (t) => t.status_name === 'Rejected';
+const shownTasks = (tasks) => (tasks.some(t => !isRejected(t)) ? tasks.filter(t => !isRejected(t)) : tasks);
+
+// The sprints a row's tasks sit in, most recent first (by start date, then newest sprint).
+function taskSprints(tasks) {
+  const m = new Map();
+  for (const t of tasks) {
+    if (!t.sprint_id) continue;
+    const s = m.get(t.sprint_id) || { id: t.sprint_id, name: t.sprint_name, start: t.sprint_start || '', end: t.sprint_end || '', ended: t.sprint_ended, tasks: [] };
+    s.tasks.push(t); m.set(t.sprint_id, s);
+  }
+  return [...m.values()].sort((a, b) => (b.start || '').localeCompare(a.start || '') || b.id - a.id);
+}
+
+// Every sprint a row's tasks have been in, with the tasks in each.
+function SprintsModal({ item, onClose, openTask }) {
+  const sp = taskSprints(item.tasks);
+  return (
+    <Modal title={`Sprints · ${item.module}`} onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>Close</button>}>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Sprint</th><th>Dates</th><th>Tasks</th></tr></thead>
+          <tbody>
+            {sp.map((s, i) => (
+              <tr key={s.id}>
+                <td className="small"><Link className="so-sprint" to={`/sprint-planning?sprint=${s.id}`} onClick={onClose}>{sprintCode(s.id)}</Link> {s.name}{i === 0 && <span className="xs muted"> · current</span>}</td>
+                <td className="small nowrap">{s.start ? `${fmtDate(s.start)} – ${fmtDate(s.end, { year: true })}` : '—'}</td>
+                <td className="small so-links">{s.tasks.map(t => (
+                  <button key={t.id} type="button" className={`so-task${t.is_closed ? ' closed' : ''}`} onClick={() => { onClose(); openTask(t.id); }} title={`${t.subject} · ${t.status_name}`}>{t.key}</button>
+                ))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
+  );
+}
+
 function Mark({ name, status, onToggle, label }) {
   const ok = status === 'ok';
   if (!String(name || '').trim()) return <span className="so-person"><span className="so-name muted">—</span></span>; // nobody to mark OK yet
@@ -319,6 +359,7 @@ export default function SignOff() {
   const [uploading, setUploading] = useState(false);
   const [addingSection, setAddingSection] = useState(false);
   const [hodFor, setHodFor] = useState(null); // a section without an HOD
+  const [sprintsFor, setSprintsFor] = useState(null); // a row whose sprints are listed in a window
   const [, run] = useAsync();
   const tab = Number(sp.get('project')) || data?.tabs[0]?.id || null;
   const rows = useMemo(() => (data?.rows || []).filter(r => r.project_id === tab), [data, tab]);
@@ -395,12 +436,17 @@ export default function SignOff() {
                           <td className="small">{r.project_name}<div className="xs muted">{r.department}</div></td>
                           <td className="small"><b>{r.module}</b></td>
                           <td className="small so-subject">{r.subject || <span className="muted">—</span>}</td>
-                          <td className="small so-links">{r.tasks.length ? r.tasks.map(t => (
+                          <td className="small so-links">{r.tasks.length ? shownTasks(r.tasks).map(t => (
                             <button key={t.id} type="button" className={`so-task${t.is_closed ? ' closed' : ''}`} onClick={() => openTask(t.id)} title={`${t.subject} · ${t.status_name}`}>{t.key}</button>
                           )) : <span className="muted">—</span>}</td>
                           <td className="small so-links">{(() => {
-                            const sp = [...new Map(r.tasks.filter(t => t.sprint_id).map(t => [t.sprint_id, t])).values()];
-                            return sp.length ? sp.map(t => <Link key={t.sprint_id} className="so-sprint" to={`/sprint-planning?sprint=${t.sprint_id}`} title={t.sprint_name}>{sprintCode(t.sprint_id)}</Link>) : <span className="muted">—</span>;
+                            const sp = taskSprints(r.tasks);
+                            if (!sp.length) return <span className="muted">—</span>;
+                            const cur = sp[0];
+                            return <div className="so-sprints">
+                              <Link className="so-sprint" to={`/sprint-planning?sprint=${cur.id}`} title={`${cur.name} (most recent)`}>{sprintCode(cur.id)}</Link>
+                              {sp.length > 1 && <button type="button" className="link-btn xs" onClick={() => setSprintsFor(r)}>Old Sprint{sp.length > 2 ? `s (${sp.length - 1})` : ''}</button>}
+                            </div>;
                           })()}</td>
                           <td className="small nowrap">{r.review_date ? fmtDate(r.review_date, { year: true }) : <span className="muted">—</span>}</td>
                           <td><Mark name={r.reviewed_by} status={r.reviewer_status} label="Reviewer" onToggle={r.can_edit ? () => toggle(r, 'reviewer_status') : null} /></td>
@@ -422,6 +468,7 @@ export default function SignOff() {
       )}
       {taskPanel.panel}
       {editing && <EditModal item={editing} departments={depts} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {sprintsFor && <SprintsModal item={sprintsFor} openTask={(id) => openTask(id)} onClose={() => setSprintsFor(null)} />}
       {hodFor && <HodModal projectId={tab} department={hodFor} onClose={() => setHodFor(null)} onSaved={() => { setHodFor(null); reload(); }} />}
       {addingSection && <SectionModal tabs={data?.tabs || []} currentTab={tab} onClose={() => setAddingSection(false)}
         onSaved={(pid) => { setAddingSection(false); setParam('project', String(pid)); reload(); }} />}

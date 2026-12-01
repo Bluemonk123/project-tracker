@@ -62,7 +62,7 @@ function filtered(req) {
                     JOIN projects p ON p.id = s.project_id WHERE ${where.join(' AND ')} ORDER BY p.name COLLATE NOCASE, s.department, s.position, s.id`, ...params)
     .map(x => ({ ...x, can_edit: canEdit(req, x.project_id) }));
   const links = rows.length ? all(`SELECT l.item_id, w.id, w.project_id, pr.identifier || '-' || w.number AS key, w.subject, st.name AS status_name, st.is_closed,
-      w.sprint_id, sp.name AS sprint_name FROM signoff_links l JOIN work_packages w ON w.id = l.wp_id JOIN projects pr ON pr.id = w.project_id
+      w.sprint_id, sp.name AS sprint_name, sp.start_date AS sprint_start, sp.end_date AS sprint_end, sp.ended_at AS sprint_ended FROM signoff_links l JOIN work_packages w ON w.id = l.wp_id JOIN projects pr ON pr.id = w.project_id
       JOIN statuses st ON st.id = w.status_id LEFT JOIN sprints sp ON sp.id = w.sprint_id
       WHERE l.item_id IN (${rows.map(x => x.id).join(',')}) ORDER BY w.project_id, w.number`) : [];
   const seen = new Map();
