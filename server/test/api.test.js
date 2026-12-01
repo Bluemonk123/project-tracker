@@ -1389,3 +1389,30 @@ test('ending a sprint: unfinished tasks move to the chosen sprint in their stage
   w1 = (await admin.get(`/work-packages/${t3.id}`)).data;
   assert.equal(w1.sprint_id, next.id);
 });
+
+test('a sprint that ends by its date sends unfinished tasks back to Not in a sprint, once, with an alert', async () => {
+  const { returnLeftovers } = await import('../sprintLeftovers.js');
+  const { run } = await import('../db.js');
+  const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const p = (await admin.post('/projects', { name: 'Leftovers', identifier: 'LEFT' })).data;
+  const meta = (await admin.get('/meta')).data;
+  const testing = meta.statuses.find(s => s.board_column === 'testing').id; const rejected = meta.statuses.find(s => s.name === 'Rejected').id;
+  const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'still testing', status_id: testing })).data;
+  const b = (await admin.post('/work-packages', { project_id: p.id, subject: 'rejected one', status_id: rejected })).data;
+  const sp = (await admin.post('/sprints', { project_ids: [p.id], name: 'Ran out', start_date: d(-1), end_date: d(5), task_ids: [a.id, b.id] })).data;
+  returnLeftovers(); // still running: nothing happens
+  assert.equal((await admin.get(`/work-packages/${a.id}`)).data.sprint_id, sp.id);
+  run('UPDATE sprints SET start_date = ?, end_date = ? WHERE id = ?', d(-10), d(-1), sp.id); // its end date passed
+  const out = returnLeftovers();
+  assert.deepEqual(out.find(x => x.sprint === 'Ran out'), { sprint: 'Ran out', moved: 1 });
+  const wa = (await admin.get(`/work-packages/${a.id}`)).data;
+  assert.equal(wa.sprint_id, null, 'back to Not in a sprint');
+  assert.equal(wa.status_id, testing, 'keeps its stage');
+  assert.equal((await admin.get(`/work-packages/${b.id}`)).data.sprint_id, sp.id, 'rejected task stays');
+  const alerts = (await admin.get('/notifications')).data.filter(n => n.reason === 'sprint_ended');
+  assert.ok(alerts.some(n => n.message.includes('Ran out ended with 1 unfinished task')));
+  // handled once: a task put back in later is not moved again
+  run('UPDATE work_packages SET sprint_id = ? WHERE id = ?', sp.id, a.id);
+  returnLeftovers();
+  assert.equal((await admin.get(`/work-packages/${a.id}`)).data.sprint_id, sp.id);
+});

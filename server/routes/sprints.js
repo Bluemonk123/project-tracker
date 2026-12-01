@@ -232,7 +232,7 @@ r.post('/sprints/:id/end', (req, res) => {
   if (sprintState(s) === 'ended') fail(400, 'This sprint has already ended.');
   const t = todayISO();
   tx(() => {
-    run("UPDATE sprints SET ended_at = datetime('now'), end_date = MIN(end_date, ?), start_date = MIN(start_date, ?) WHERE id = ?", t, t, s.id);
+    run("UPDATE sprints SET ended_at = datetime('now'), leftovers_at = datetime('now'), end_date = MIN(end_date, ?), start_date = MIN(start_date, ?) WHERE id = ?", t, t, s.id);
     moveOpenTasks(req, s, req.body?.move_to);
   });
   res.json(withStats(req, loadSprint(s.id)));

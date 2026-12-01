@@ -10,6 +10,7 @@ import { BACKUP_DIR, backupNow, setSetting } from './db.js';
 import { copyDue, scheduleCopies } from './routes/backupcopy.js';
 import { inboundDue, scheduleInbound } from './inbound.js';
 import { flushNotificationEmails } from './notifymail.js';
+import { returnLeftovers } from './sprintLeftovers.js';
 
 // Keep a daily copy of the database; prune to the newest 14 automatic backups.
 export function autoBackup() {
@@ -28,11 +29,12 @@ let running = null;
 export async function runDueJobs() {
   if (running) return { busy: true }; // a previous call is still working
   running = (async () => {
+    let sprints; try { sprints = returnLeftovers(); } catch (e) { sprints = { ok: false, error: e.message }; }
     const backup = autoBackup();
     const copy = await copyDue();
     const mailbox = await inboundDue();
     const notifications = await flushNotificationEmails().catch(e => ({ ok: false, error: e.message }));
-    return { backup, copy, mailbox, notifications };
+    return { sprints, backup, copy, mailbox, notifications };
   })();
   try { return await running; } finally { running = null; }
 }
@@ -46,6 +48,9 @@ export function startTimers() {
   scheduleCopies();
   scheduleInbound();
   setInterval(() => { flushNotificationEmails().catch(() => {}); }, 60_000).unref();
+  const leftovers = () => { try { returnLeftovers(); } catch (e) { console.error('Sprint leftovers failed:', e.message); } };
+  setTimeout(leftovers, 15_000);
+  setInterval(leftovers, 10 * 60_000).unref();
 }
 
 // GET /api/cron?key=...  (or header X-Cron-Key). Without CRON_KEY set, the address does not exist.
