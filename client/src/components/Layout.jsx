@@ -76,18 +76,24 @@ function GlobalSearch() {
   );
 }
 
+// Light / Dark switch in the account menu (first time: follows the computer's setting).
 function ThemeToggle() {
-  const [theme, setTheme] = useState(() => { try { return localStorage.getItem('pt-theme') || 'auto'; } catch { return 'auto'; } });
+  const [theme, setTheme] = useState(() => {
+    let t = null; try { t = localStorage.getItem('pt-theme'); } catch { /* ignore */ }
+    if (t === 'light' || t === 'dark') return t;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
   useEffect(() => {
-    if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', theme);
     try { localStorage.setItem('pt-theme', theme); } catch { /* ignore */ }
   }, [theme]);
-  const next = theme === 'auto' ? 'light' : theme === 'light' ? 'dark' : 'auto';
+  const dark = theme === 'dark';
   return (
-    <button type="button" className="menu-item" onClick={() => setTheme(next)}>
-      <Icon name={theme === 'dark' ? 'moon' : 'sun'} size={16} />Theme: {theme === 'auto' ? 'Match system' : theme === 'light' ? 'Light' : 'Dark'}
-    </button>
+    <div className="theme-switch" role="group" aria-label="Theme">
+      <button type="button" className={`ts-side${!dark ? ' on' : ''}`} onClick={() => setTheme('light')}><Icon name="sun" size={16} />Light</button>
+      <button type="button" role="switch" aria-checked={dark} aria-label="Dark theme" className={`ts-track${dark ? ' on' : ''}`} onClick={() => setTheme(dark ? 'light' : 'dark')}><span className="ts-knob" /></button>
+      <button type="button" className={`ts-side${dark ? ' on' : ''}`} onClick={() => setTheme('dark')}>Dark<Icon name="moon" size={16} /></button>
+    </div>
   );
 }
 
@@ -161,15 +167,11 @@ export default function Layout() {
             <Popover trigger={({ toggle }) => (
               <button type="button" className="icon-btn" onClick={toggle} aria-label="Account menu"><Avatar id={user.id} name={user.name} /></button>
             )}>
-              <div style={{ padding: '6px 10px 8px' }}>
-                <div style={{ fontWeight: 600 }}>{user.name}</div>
-                <div className="xs muted">{user.email}</div>
-              </div>
+              <Link to="/profile" className="menu-item" title={`${user.name} · ${user.email}`}><Icon name="userCircle" size={16} />My Profile</Link>
+              <Link to="/profile#password" className="menu-item"><Icon name="key" size={16} />Password</Link>
+              <button type="button" className="menu-item danger-item" onClick={logout}><Icon name="logout" size={16} />Logout</button>
               <div className="menu-sep" />
-              <Link to="/profile" className="menu-item"><Icon name="user" size={16} />My profile and password</Link>
               <ThemeToggle />
-              <div className="menu-sep" />
-              <button type="button" className="menu-item" onClick={logout}><Icon name="logout" size={16} />Sign out</button>
             </Popover>
           </div>
         </header>

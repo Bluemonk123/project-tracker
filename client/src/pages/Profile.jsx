@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Field, useAsync, Avatar } from '../components/ui.jsx';
@@ -6,6 +7,14 @@ import { Field, useAsync, Avatar } from '../components/ui.jsx';
 export default function Profile() {
   const { user, me, reload, projects } = useApp();
   const [f, setF] = useState({ name: user.name, job_title: user.job_title || '', email_notify: user.email_notify !== 0 });
+  const loc = useLocation();
+  // from the account menu's "Password": jump to the password form
+  useEffect(() => {
+    if (loc.hash !== '#password') return;
+    const el = document.getElementById('password');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => el?.closest('form, .panel')?.querySelector('input[type=password]')?.focus(), 300);
+  }, [loc.hash]);
   const [pw, setPw] = useState({ current: '', password: '', confirm: '' });
   const [busy, run] = useAsync();
   const saveProfile = async (e) => { e.preventDefault(); if (await run(() => api.patch('/auth/profile', f), 'Profile saved')) reload(); };
@@ -33,7 +42,7 @@ export default function Profile() {
           <div className="modal-foot"><button className="btn primary" disabled={busy}>Save profile</button></div>
         </form>
         <form className="panel" onSubmit={savePw}>
-          <div className="panel-head"><h3>Change password</h3></div>
+          <div className="panel-head" id="password"><h3>Change password</h3></div>
           <div className="panel-body stack">
             <Field label="Current password"><input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required /></Field>
             <Field label="New password" hint="At least 8 characters."><input type="password" autoComplete="new-password" minLength={8} value={pw.password} onChange={(e) => setPw({ ...pw, password: e.target.value })} required /></Field>

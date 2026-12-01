@@ -124,6 +124,9 @@ function StagingBar() {
   return <div className="staging-bar">STAGING: test copy on this computer, not the live site{info.build?.commit ? ` · version ${info.build.commit}` : ''}</div>;
 }
 
+// the theme chosen in the account menu (Light / Dark), applied before the first paint
+try { const t = localStorage.getItem('pt-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch { /* ignore */ }
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AppProvider>
