@@ -49,9 +49,9 @@ export function personRoles(u) {
   return ids.length ? all(`SELECT id, name, permissions FROM roles WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
 }
 
-// Company-wide permissions: what the person's roles allow outside projects (Administration, reports, creating
-// projects, Ticket Board), the Ticket Board switch on the person, Ticket Board permissions in project roles they hold,
-// and with "Sees all projects" their roles' project permissions in every project.
+// Company-wide permissions: everything the person's own roles allow (Administration, reports, creating projects,
+// Ticket Board, and their project permissions in every project), the Ticket Board switch on the person, and Ticket
+// Board permissions in project roles they hold.
 export function globalPerms(req) {
   if (req._perm.global) return req._perm.global;
   const u = req.user;
@@ -61,7 +61,8 @@ export function globalPerms(req) {
   else {
     set = new Set();
     for (const r of personRoles(u)) {
-      for (const k of parseList(r.permissions)) if (ALL_GLOBAL_KEYS.includes(k) || (u.all_projects && ALL_PROJECT_KEYS.includes(k))) set.add(k);
+      // a person's own roles apply in every project, member or not (project membership roles only add to them)
+      for (const k of parseList(r.permissions)) if (ALL_GLOBAL_KEYS.includes(k) || ALL_PROJECT_KEYS.includes(k)) set.add(k);
     }
     (TICKET_ACCESS[u.ticket_access] || []).forEach(k => set.add(k));
     all(`SELECT DISTINCT r.permissions FROM project_members pm JOIN roles r ON r.id = pm.role_id JOIN projects p ON p.id = pm.project_id

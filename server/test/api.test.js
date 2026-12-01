@@ -649,7 +649,7 @@ test('teams: member order and current / proposed roles', async () => {
   assert.ok((await admin.get('/team-roles')).data.includes('Client (view only)'));
 });
 
-test('one role list: own roles give company-wide permissions; Sees all projects; only admins give admin roles', async () => {
+test('one role list: own roles apply everywhere (every project, member or not); only admins give admin roles', async () => {
   const roles = (await admin.get('/admin/roles')).data;
   assert.ok(roles.every(r => r.scope === 'project'), 'only the one list is shown');
   const cat = (await admin.get('/admin/permissions')).data;
@@ -659,15 +659,11 @@ test('one role list: own roles give company-wide permissions; Sees all projects;
   assert.ok(cat.global.some(p => p.key === 'admin.users'));
   const u = (await admin.post('/admin/users', { name: 'Rita Reports', email: 'rita@office.local', password: 'password1', role_ids: [helper] })).data.id;
   const c = client(); await c.post('/auth/login', { email: 'rita@office.local', password: 'password1' });
-  let me = (await c.get('/auth/me')).data;
+  const me = (await c.get('/auth/me')).data;
   assert.ok(me.permissions.includes('reports.view') && me.permissions.includes('tickets.view'));
-  assert.ok(!me.permissions.includes('wp.view'), 'project permissions only in projects (or with Sees all projects)');
-  assert.equal(me.canSeeTasks, false, 'no task pages in the sidebar');
+  assert.ok(me.permissions.includes('wp.view') && me.canSeeTasks, 'own roles apply in every project, member or not');
   assert.deepEqual(me.user.roles, ['Reports helper']);
-  await admin.patch(`/admin/users/${u}`, { all_projects: true });
-  me = (await c.get('/auth/me')).data;
-  assert.ok(me.permissions.includes('wp.view') && me.canSeeTasks);
-  assert.equal((await c.get(`/projects/${ids.project}`)).status, 200);
+  assert.equal((await c.get(`/projects/${ids.project}`)).status, 200, 'not a member, still sees the project');
   // a role with Administration permissions can only be given by an administrator
   const adminish = (await admin.post('/admin/roles', { name: 'People admin', permissions: ['admin.users'] })).data.id;
   await admin.patch(`/admin/users/${u}`, { role_ids: [helper, adminish] });

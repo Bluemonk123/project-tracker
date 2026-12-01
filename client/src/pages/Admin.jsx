@@ -35,9 +35,6 @@ function UserModal({ user, onClose, onSaved }) {
         <Field label="Full name"><input type="text" value={f.name} onChange={(e) => set('name', e.target.value)} required /></Field>
         <Field label="Email" hint="Used to sign in."><input type="email" value={f.email} onChange={(e) => set('email', e.target.value)} required /></Field>
         <Field label="Job title"><input type="text" value={f.job_title} onChange={(e) => set('job_title', e.target.value)} placeholder="e.g. QA engineer" /></Field>
-        <Field label="Sees all projects" hint="Off: only the projects they are a member of. On: every project, with what their roles allow.">
-          <label className="check"><input type="checkbox" checked={f.all_projects} onChange={(e) => set('all_projects', e.target.checked)} />Sees all projects (for managers)</label>
-        </Field>
         <Field label="Enable Ticket Board" hint="For this person only, on top of their role. To be assigned tickets they also need to be in the Support Team (Teams page).">
           <select value={f.ticket_access} onChange={(e) => set('ticket_access', e.target.value)}>
             <option value="">Off (as their role allows)</option>
@@ -129,7 +126,7 @@ function Users() {
 // The permission window is laid out here (short names, hints, groups); the server's catalogue is still the list of
 // what exists, so anything not placed below shows up under "Other" rather than being lost.
 const PERM_LAYOUT = [
-  { scope: 'project', title: 'In their projects', sub: 'Applies in the projects where the person has this role (or every project with "Sees all projects").', groups: [
+  { scope: 'project', title: 'In projects', sub: 'Applies in every project for everyone with this role, whether or not they are a member of the project.', groups: [
     { name: 'Project', items: [
       ['project.view', 'View project', 'Needed for everything else in a project'],
       ['board.view', 'Project Board'],
@@ -276,7 +273,7 @@ function RoleModal({ role, roles = [], scope, catalogue, onClose, onSaved }) {
         </select>
         <button type="button" className="btn sm ghost" onClick={() => setPerms(new Set())} disabled={!has.size}>Clear all</button>
       </div>
-      <p className="xs muted" style={{ margin: '6px 0 0' }}>Someone with several roles gets every permission that <b>any</b> of their roles allows. Unticking here doesn't take away what another of their roles gives.</p>
+      <p className="xs muted" style={{ margin: '6px 0 0' }}>A person's roles apply in <b>every</b> project. Someone with several roles gets every permission that <b>any</b> of them allows; unticking here doesn't take away what another of their roles gives.</p>
       {layout.map(sec => {
         const groups = sec.groups.map(g => ({ ...g, shown: g.items.filter(match) })).filter(g => g.shown.length);
         if (!groups.length) return null;
