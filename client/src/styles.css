@@ -1573,7 +1573,7 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .so-subject { max-width: 520px; white-space: pre-wrap; word-break: break-word; }
 .so-person { display: inline-flex; align-items: center; gap: 8px; }
 .so-name { font-size: var(--fs-sm); }
-.so-names { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.so-names { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .so-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--ink-2); border: 1px solid var(--line); font-size: var(--fs-xs, 12px); line-height: 1.5; white-space: nowrap; }
 .so-chip button { border: 0; background: none; padding: 0; display: inline-grid; place-items: center; color: inherit; opacity: .6; cursor: pointer; }
 .so-chip button:hover { opacity: 1; }
