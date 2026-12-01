@@ -1629,3 +1629,4 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-embed-bar { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 8px 0; background: var(--paper); }
 .so-hod-add { margin-left: 4px; vertical-align: middle; }
 .sp-from { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #8a4b00; background: #fdebd3; border: 1px solid #f3c58f; }
+.sprint-picker-group { padding: 8px 10px 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3, #8a94a3); }

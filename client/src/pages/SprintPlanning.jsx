@@ -47,7 +47,14 @@ export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 
   }, [open]);
   const cur = sprints.find(s => s.id === value);
   const needle = q.trim().toLowerCase();
-  const list = sprints.filter(s => !needle || [sprintCode(s.id), String(s.id), s.name, s.version_name, s.project_name, s.project_identifier, s.goal, SPRINT_STATE[s.state]].some(v => String(v || '').toLowerCase().includes(needle)));
+  // the current sprint first, then the other running ones (newest first), upcoming ones (soonest first), then completed (latest first)
+  const rank = (s) => (s.id === currentId ? 0 : s.state === 'current' ? 1 : s.state === 'planned' ? 2 : 3);
+  const list = sprints.filter(s => !needle || [sprintCode(s.id), String(s.id), s.name, s.version_name, s.project_name, s.project_identifier, s.goal, SPRINT_STATE[s.state]].some(v => String(v || '').toLowerCase().includes(needle)))
+    .sort((a, b) => rank(a) - rank(b)
+      || (a.state === 'planned' ? String(a.start_date).localeCompare(String(b.start_date))
+        : a.state === 'ended' ? String(b.end_date).localeCompare(String(a.end_date)) || b.id - a.id
+          : String(b.start_date).localeCompare(String(a.start_date)) || b.id - a.id));
+  const GROUP = { current: 'Running', planned: 'Upcoming', ended: 'Completed' };
   const pick = (id) => { onChange(id); setOpen(false); setQ(''); };
   return (
     <div className="sprint-picker" ref={ref}>
@@ -62,15 +69,16 @@ export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 
             onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); if (e.key === 'Enter') { e.preventDefault(); if (list[0]) pick(list[0].id); } }} />
           <div className="sprint-picker-list">
             {!needle && <button type="button" role="option" aria-selected={!value} className={`sprint-opt${!value ? ' active' : ''}`} onClick={() => pick(null)}><span className="muted">{noneLabel}</span></button>}
-            {list.map(s => (
+ {list.map((s, i) => [
+              (i === 0 || list[i - 1].state !== s.state) && <div key={`g-${s.state}`} className="sprint-picker-group">{GROUP[s.state] || SPRINT_STATE[s.state]}</div>,
               <button type="button" key={s.id} role="option" aria-selected={s.id === value} className={`sprint-opt${s.id === value ? ' active' : ''}`} onClick={() => pick(s.id)}>
                 <span className="sprint-opt-main">
                   <span className="row" style={{ gap: 6, minWidth: 0 }}><span className="sp-code">{sprintCode(s.id)}</span><b className="ellipsis">{s.name}</b></span>
                   <span className={`sp-state ${s.state}`}>{s.id === currentId ? 'Current' : SPRINT_STATE[s.state]}</span>
                 </span>
                 <span className="xs muted ellipsis">{fmtDate(s.start_date)} – {fmtDate(s.end_date)}{withProject && s.project_name ? ` · ${s.project_name}` : ''}{s.version_name ? ` · ${s.version_name}` : ''} · {s.done}/{s.total} done</span>
-              </button>
-            ))}
+              </button>,
+            ])}
             {!list.length && <div className="xs muted" style={{ padding: 10 }}>No sprint matches.</div>}
           </div>
         </div>
