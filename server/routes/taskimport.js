@@ -1,6 +1,7 @@
 // Bulk upload of tasks (Sprint Planning -> Upload tasks). The browser reads the CSV or Excel file and sends its rows;
 // names (project, type, priority, assignee, location) are matched here. First a check (dry_run) that reports each
 // row's problems, then the import, which creates the rows without problems. New tasks are not in any sprint.
+import { dueDatesOn } from '../calendar.js';
 import { Router } from 'express';
 import { get, all, tx } from '../db.js';
 import { fail, can, visibleProjectIds } from '../access.js';
@@ -131,7 +132,7 @@ r.post('/work-packages/import', (req, res) => {
     const wp = createWp(req, x.project_id, {
       subject: x.subject, description: x.description, solution: x.solution, module: x.module, requested_by: x.requested_by,
       type_id: x.type_id, priority_id: x.priority_id, status_id: x.status_id, location: x.location, assignee_id: x.assignee_id,
-      estimated_hours: x.estimated_hours, start_date: x.start_date, due_date: x.due_date, source: 'project',
+      estimated_hours: x.estimated_hours, start_date: x.start_date, due_date: dueDatesOn() ? x.due_date : null, source: 'project',
     }, { journalNote: fileNote ? `Uploaded from ${fileNote} (row ${x.row})` : `Uploaded (row ${x.row})` });
     return { row: x.row, id: wp.id, key: wp.key };
   }));

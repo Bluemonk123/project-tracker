@@ -14,6 +14,7 @@ r.get('/meta', (_req, res) => {
   res.json({
     types: all('SELECT * FROM types ORDER BY position, id'),
     statuses: all('SELECT * FROM statuses ORDER BY position, id'),
+    due_dates: getSetting('task_due_dates', '1') === '1',
     priorities: (() => { const pd = calendar().priority_days; return all('SELECT * FROM priorities ORDER BY position, id').map(p => ({ ...p, tat_days: p.no_timeline ? null : pd[p.id] ?? null })); })(),
     criticalities: all('SELECT * FROM criticalities ORDER BY position, id'),
     roles: all("SELECT id, name, scope, description, builtin FROM roles WHERE scope = 'project' ORDER BY position, id"),
@@ -271,6 +272,7 @@ for (const [table, cols] of Object.entries(ENUMS)) {
 r.patch('/admin/settings', (req, res) => {
   need(req, 'admin.settings');
   if (req.body.app_name !== undefined) setSetting('app_name', requireText(req.body.app_name, 'Application name'));
+  if (req.body.task_due_dates !== undefined) setSetting('task_due_dates', req.body.task_due_dates ? '1' : '0');
   if (req.body.max_upload_mb !== undefined) {
     const n = Number(req.body.max_upload_mb);
     if (!Number.isInteger(n) || n < 1 || n > 2048) fail(400, 'The upload limit must be a whole number of MB between 1 and 2048.');

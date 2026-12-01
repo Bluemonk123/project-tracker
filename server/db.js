@@ -671,6 +671,16 @@ function migrate() {
                     MIN(sheet), MIN(id) FROM signoff_items s GROUP BY project_id, department`);
     setSetting('migration_signoff_departments_v1', '1');
   }
+  // Due dates switched off for now: every task's due date is cleared (a copy is kept in the settings, just in case).
+  if (!getSetting('migration_clear_due_dates_v1')) {
+    tx(() => {
+      const had = all('SELECT id, due_date FROM work_packages WHERE due_date IS NOT NULL');
+      if (had.length) setSetting('backup_task_due_dates_v1', JSON.stringify(Object.fromEntries(had.map(x => [x.id, x.due_date]))));
+      run('UPDATE work_packages SET due_date = NULL WHERE due_date IS NOT NULL');
+      setSetting('task_due_dates', '0');
+      setSetting('migration_clear_due_dates_v1', '1');
+    });
+  }
   // Statuses = the six board stages: New, In Design, In Develop, In Testing, Closed, Rejected. Every other status is
   // merged into the stage it belonged to (tasks and their history follow), so there is one list everywhere.
   if (!getSetting('migration_statuses_six_v1')) {

@@ -9,6 +9,7 @@ import { fmtDate, fmtHours } from '../lib/format.js';
 import { ProjectMultiSelect, idList } from './SprintPlanning.jsx';
 
 export function WorkloadTable({ projectId, teamId }) {
+  const dueOn = useApp().meta?.due_dates !== false; // due dates can be switched off
   const { data, loading, error } = useLoad(() => api.get('/reports/workload' + qs({ project_id: projectId, team_id: teamId })), [projectId, teamId]);
   if (loading && !data) return <Loading />;
   if (error) return <div className="panel-body"><ErrorBox error={error} /></div>;
@@ -18,7 +19,7 @@ export function WorkloadTable({ projectId, teamId }) {
     <div className="table-wrap">
       <table className="table">
         <thead><tr>
-          <th>Person</th><th>Open work</th><th className="num">In Develop</th><th className="num">Overdue</th><th className="num">Due in 7 days</th>
+          <th>Person</th><th>Open work</th><th className="num">In Develop</th>{dueOn && <><th className="num">Overdue</th><th className="num">Due in 7 days</th></>}
           <th className="num hide-sm">High priority</th><th className="num">Remaining estimate</th><th className="num">Logged this week</th>
         </tr></thead>
         <tbody>
@@ -32,8 +33,8 @@ export function WorkloadTable({ projectId, teamId }) {
                 </Link>
               </td>
               <td className="num">{r.in_progress || 0}</td>
-              <td className={`num${r.overdue ? ' danger-text' : ''}`}><b>{r.overdue || 0}</b></td>
-              <td className="num">{r.due_week || 0}</td>
+              {dueOn && <><td className={`num${r.overdue ? ' danger-text' : ''}`}><b>{r.overdue || 0}</b></td>
+              <td className="num">{r.due_week || 0}</td></>}
               <td className="num hide-sm">{r.high_priority || 0}</td>
               <td className="num">{fmtHours(r.remaining_hours || 0)}</td>
               <td className="num">{fmtHours(r.hours_week)}</td>
@@ -99,7 +100,8 @@ function SprintCard({ s, columns, current }) {
 }
 
 export default function Overview() {
-  const { can } = useApp();
+  const { can, meta } = useApp();
+  const dueOn = meta?.due_dates !== false; // due dates can be switched off
   const [projectIds, setProjectIds] = useState([]);
   const [teamId, setTeamId] = useState('teams');
   const [tab, setTab] = useState('team'); // Team members | Projects
@@ -140,7 +142,7 @@ export default function Overview() {
         <Link className="figure" to="/projects"><div className="n">{t.projects}</div><div className="l">Active projects</div><Icon name="folder" className="fig-ico" /></Link>
         <div className={`figure${t.at_risk || t.off_track ? ' signal' : ''}`}><div className="n">{t.at_risk}<span className="ov-sub"> / {t.off_track}</span></div><div className="l">At risk / off track</div><Icon name="alert" className="fig-ico" /></div>
         <Link className="figure" to={`/work-packages?${projQ}`}><div className="n">{t.open}</div><div className="l">Open tasks</div><Icon name="list" className="fig-ico" /></Link>
-        <Link className={`figure${t.overdue ? ' danger' : ''}`} to={`/work-packages?overdue=1${projQ ? `&${projQ}` : ''}`}><div className="n">{t.overdue}</div><div className="l">Overdue</div><Icon name="clock" className="fig-ico" /></Link>
+        {dueOn && <Link className={`figure${t.overdue ? ' danger' : ''}`} to={`/work-packages?overdue=1${projQ ? `&${projQ}` : ''}`}><div className="n">{t.overdue}</div><div className="l">Overdue</div><Icon name="clock" className="fig-ico" /></Link>}
         <Link className="figure" to={`/sprint-planning${pid ? `?project_id=${pid}` : ''}`}><div className="n">{t.unpicked}</div><div className="l">Not in a sprint</div><Icon name="inbox" className="fig-ico" /></Link>
         <Link className="figure" to="/board"><div className="n">{t.sprints_running}<span className="ov-sub"> · {sprintPct}% done</span></div><div className="l">Running sprints</div><Icon name="flag" className="fig-ico" /></Link>
         <div className="figure"><div className="n">{t.closed_30}</div><div className="l">Closed in 30 days</div><Icon name="checkSquare" className="fig-ico" /></div>
@@ -216,8 +218,8 @@ export default function Overview() {
         <div className="table-wrap">
           <table className="table ov-table">
             <thead><tr>
-              <th>Person</th><th style={{ minWidth: 190 }}>Open tasks by stage</th><th className="num">In sprint</th><th className="num">Overdue</th>
-              <th className="num">Due in 7 days</th><th className="num hide-sm">Closed 30d</th><th className="num hide-sm">Projects</th>
+              <th>Person</th><th style={{ minWidth: 190 }}>Open tasks by stage</th><th className="num">In sprint</th>{dueOn && <><th className="num">Overdue</th>
+              <th className="num">Due in 7 days</th></>}<th className="num hide-sm">Closed 30d</th><th className="num hide-sm">Projects</th>
               <th className="num hide-sm">Remaining est.</th><th className="num">Logged this week</th>
             </tr></thead>
             <tbody>
@@ -228,8 +230,8 @@ export default function Overview() {
                     <td><Person id={r.id} name={r.name} />{r.id === g.lead && <span className="tag" style={{ marginLeft: 6 }}>Lead</span>}<div className="xs muted" style={{ paddingLeft: 29 }}>{r.job_title}</div></td>
                     <td><Link to={`/board?sprint=all&member=${r.id}`} className="ov-cell-link"><StageBar stages={{ new: r.s_new, design: r.s_design, develop: r.s_develop, testing: r.s_testing }} columns={columns} showTotal /></Link></td>
                     <td className="num">{r.in_sprint || 0}</td>
-                    <td className={`num${r.overdue ? ' danger-text' : ''}`}><b>{r.overdue || 0}</b></td>
-                    <td className="num">{r.due_week || 0}</td>
+                    {dueOn && <><td className={`num${r.overdue ? ' danger-text' : ''}`}><b>{r.overdue || 0}</b></td>
+                    <td className="num">{r.due_week || 0}</td></>}
                     <td className="num hide-sm">{r.closed_30 || 0}</td>
                     <td className="num hide-sm">{r.projects || 0}</td>
                     <td className="num hide-sm">{fmtHours(r.remaining_hours || 0)}</td>
@@ -256,7 +258,7 @@ export default function Overview() {
             <table className="table ov-table">
               <thead><tr>
                 <th>Project</th><th>Status</th><th className="hide-sm">Key people</th><th style={{ minWidth: 190 }}>Open tasks by stage</th>
-                <th className="num">Overdue</th><th className="num">In sprint</th><th className="num">Not in sprint</th><th className="num hide-sm">Closed 30d</th>
+                {dueOn && <th className="num">Overdue</th>}<th className="num">In sprint</th><th className="num">Not in sprint</th><th className="num hide-sm">Closed 30d</th>
                 <th className="hide-sm">Running sprint</th>
               </tr></thead>
               <tbody>
@@ -271,7 +273,7 @@ export default function Overview() {
                     <td><ProjectStatus status={p.status} /></td>
                     <td className="hide-sm"><KeyPeopleStrip positions={p.positions} /></td>
                     <td><Link to={`/board?sprint=all&project=${p.id}`} className="ov-cell-link"><StageBar stages={p.stages} columns={columns} showTotal /></Link></td>
-                    <td className={`num${p.overdue ? ' danger-text' : ''}`}><b>{p.overdue}</b></td>
+                    {dueOn && <td className={`num${p.overdue ? ' danger-text' : ''}`}><b>{p.overdue}</b></td>}
                     <td className="num">{p.in_sprint}</td>
                     <td className="num"><Link to={`/sprint-planning?project_id=${p.id}`}>{p.unpicked}</Link></td>
                     <td className="num hide-sm">{p.closed_30}</td>

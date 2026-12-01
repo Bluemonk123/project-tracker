@@ -44,7 +44,10 @@ export function addWorkingDays(start, n, cal = calendar()) {
 
 // Due date for a priority from a start date, or null when that priority has no duration set.
 export const noTimeline = (priorityId) => !!get('SELECT no_timeline FROM priorities WHERE id = ?', priorityId)?.no_timeline;
+// Task due dates can be switched off (Administration → General): then no task gets or shows a due date.
+export const dueDatesOn = () => getSetting('task_due_dates', '1') === '1';
 export function dueFor(priorityId, start, cal = calendar()) {
+  if (!dueDatesOn()) return null;
   const n = cal.priority_days[priorityId];
   return n ? addWorkingDays(start, n, cal) : null;
 }

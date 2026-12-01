@@ -251,7 +251,7 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
             {[...meta.priorities].reverse().map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        <Field label={isMilestone ? 'Date' : 'Due date'} hint={!isMilestone && cal?.priority_days?.[f.priority_id] ? `Leave empty: ${cal.priority_days[f.priority_id]} working day(s) from the start, by priority` : undefined}><input type="date" value={f.due_date || ''} min={f.start_date || undefined} onChange={(e) => set('due_date', e.target.value)} /></Field>
+        {(isMilestone || meta?.due_dates !== false) && <Field label={isMilestone ? 'Date' : 'Due date'} hint={!isMilestone && cal?.priority_days?.[f.priority_id] ? `Leave empty: ${cal.priority_days[f.priority_id]} working day(s) from the start, by priority` : undefined}><input type="date" value={f.due_date || ''} min={f.start_date || undefined} onChange={(e) => set('due_date', e.target.value)} /></Field>}
       </div>
       <Field label="Task headline">
         <input type="text" value={f.subject} onChange={(e) => set('subject', e.target.value)} placeholder="Short summary, e.g. Add OTP login to the customer app" required

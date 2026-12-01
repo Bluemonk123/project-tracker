@@ -4,7 +4,7 @@ import { need, can, fail, visibleProjectIds, parseList } from '../access.js';
 import { requireText, dateOrNull, intOrNull, numOrNull, notify, mentionedUserIds, todayISO } from '../util.js';
 import { resolveProject } from './projects.js';
 import { boardTickets, solveLinkedTickets } from './tickets.js';
-import { dueFor, noTimeline } from '../calendar.js';
+import { dueFor, noTimeline, dueDatesOn } from '../calendar.js';
 import { checkSprintMove, sprintState } from '../sprints.js';
 
 const norm = (v) => String(v ?? '').trim();
@@ -294,7 +294,7 @@ r.post('/admin/import/tasks', (req, res) => {
     const upd = `${x.updated_on || x.closed_on || x.created_on} 04:30:00`;
     const pos = get('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM work_packages WHERE project_id = ?', p.id).p;
     const startDay = x.start_date || x.created_on;
-    const dueDay = x.due_date || dueFor(x.priority_id, startDay) || null;
+    const dueDay = dueDatesOn() ? (x.due_date || dueFor(x.priority_id, startDay) || null) : null;
     const id = run(`INSERT INTO work_packages(project_id, number, type_id, subject, description, status_id, priority_id, criticality_id, author_id, start_date, due_date,
                       source, requested_by, closed_on, done_ratio, position, created_at, updated_at, solution, module, location)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -492,7 +492,7 @@ function readFields(b) {
     sprint_id: intOrNull(b.sprint_id),
     category_id: intOrNull(b.category_id),
     start_date: dateOrNull(b.start_date, 'Start date'),
-    due_date: dateOrNull(b.due_date, 'Finish date'),
+    due_date: dueDatesOn() ? dateOrNull(b.due_date, 'Finish date') : (b.due_date === undefined ? undefined : null),
     estimated_hours: numOrNull(b.estimated_hours),
     done_ratio: intOrNull(b.done_ratio),
     position: numOrNull(b.position) ?? undefined,
@@ -678,7 +678,7 @@ export function updateWp(req, wp, body) {
     const start = f.start_date ?? wp.start_date ?? String(wp.created_at).slice(0, 10);
     const due = dueFor(f.priority_id, start);
     if (due) { f.due_date = due; if (!wp.start_date && f.start_date === undefined) f.start_date = start; }
-    else if (noTimeline(f.priority_id)) f.due_date = null; // P0 - Not Required: no timeline
+    else if (noTimeline(f.priority_id) || !dueDatesOn()) f.due_date = null; // P0 - Not Required (or due dates off): no timeline
   }
   // Moving into Design / Develop / Testing hands the task to that stage's person (unless the assignee was chosen in the same change).
   // Changing the person of the current stage moves the task to them if it was with the previous person.
@@ -769,7 +769,7 @@ r.patch('/work-packages-bulk', (req, res) => {
   if (!ids.length) fail(400, 'Select at least one task.');
   const allowed = ['status_id', 'priority_id', 'criticality_id', 'assignee_id', 'responsible_id', 'version_id', 'type_id', 'due_date', 'start_date', 'done_ratio',
     'designer_id', 'developer_id', 'tester_id', 'sprint_id'];
-  const changes = Object.fromEntries(Object.entries(req.body.changes || {}).filter(([k]) => allowed.includes(k)));
+  const changes = Object.fromEntries(Object.entries(req.body.changes || {}).filter(([k]) => allowed.includes(k) && (k !== 'due_date' || dueDatesOn())));
   if (!Object.keys(changes).length) fail(400, 'Choose what to change.');
   let updated = 0;
   tx(() => { for (const id of ids) { updateWp(req, loadWp(id), changes); updated++; } });

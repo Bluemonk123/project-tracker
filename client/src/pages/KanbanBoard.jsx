@@ -108,8 +108,10 @@ function SprintSelect({ w, sprints, onSprint }) {
 
 function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
   const openTask = useOpenTask();
+  const { meta } = useApp();
+  const dueOn = meta?.due_dates !== false;
   const age = ageing(w);
-  const overdue = !w.is_closed && w.due_date && w.due_date < today();
+  const overdue = dueOn && !w.is_closed && w.due_date && w.due_date < today();
   return (
     <article className={`kbx-card${overdue ? ' overdue' : ''}`} style={{ '--pc': w.project_color }} role="link" tabIndex={0} aria-label={`${w.key} ${w.subject}`}
       onClick={() => openTask(w.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openTask(w.id); }}>
@@ -125,10 +127,10 @@ function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
         <div><dt>Requestor</dt><dd className="ellipsis">{w.requested_by || <span className="muted">—</span>}</dd></div>
         <div><dt>Assignee</dt><dd className="ellipsis">{w.assignee_name ? <><Avatar id={w.assignee_id} name={w.assignee_name} size={18} />{w.assignee_name}</> : <span className="muted">Unassigned</span>}</dd></div>
         <div><dt>Date assigned</dt><dd>{w.assigned_at ? fmtDate(dayOf(w.assigned_at), { year: true }) : <span className="muted">—</span>}</dd></div>
-        <div><dt>Due Date</dt><dd>
+        {dueOn && <div><dt>Due Date</dt><dd>
           <span className={overdue ? 'danger-text' : ''}>{w.due_date ? fmtDate(w.due_date, { year: true }) : <span className="muted">No due date</span>}</span>
           {age != null && <span className={age > 14 && !w.is_closed ? 'kbx-old' : 'muted'}>- {ageText(age)}</span>}
-        </dd></div>
+        </dd></div>}
         <div><dt>Priority</dt><dd><span className="kbx-prio" style={{ '--c': w.priority_color }}>{w.priority_name || '—'}</span></dd></div>
         <div><dt>Sprint</dt><dd><SprintSelect w={w} sprints={sprints} onSprint={onSprint} /></dd></div>
       </dl>
@@ -137,6 +139,7 @@ function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
 }
 
 function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSprint }) {
+  const { meta } = useApp();
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('age');
   const [member, setMember] = useState('');   // assignee id, 'none' or ''
@@ -187,7 +190,7 @@ function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSpri
         <label className="row" style={{ gap: 6 }}><span className="small muted">Sort</span>
           <select value={sort} onChange={(e) => setSort(e.target.value)} style={{ width: 'auto' }}>
             <option value="age">Oldest first (ageing)</option><option value="priority">Priority</option>
-            <option value="assigned">Recently assigned</option><option value="due">Due date</option>
+            <option value="assigned">Recently assigned</option>{meta?.due_dates !== false && <option value="due">Due date</option>}
           </select>
         </label>
         <span className="small muted" style={{ marginLeft: 'auto' }}>{list.length === items.length ? '' : `${list.length} of ${items.length}`}</span>

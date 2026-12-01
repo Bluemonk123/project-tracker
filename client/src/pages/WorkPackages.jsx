@@ -84,7 +84,7 @@ export default function WorkPackages({ project }) {
   };
 
   const exportUrl = '/api/work-packages/export.csv' + qs({ ...query, limit: undefined });
-  const cols = project ? 10 : 11;
+  const cols = (project ? 10 : 11) - (meta?.due_dates === false ? 1 : 0);
 
   return (
     <div className={`content${project ? '' : ''}`}>
@@ -93,7 +93,7 @@ export default function WorkPackages({ project }) {
       )}
       <div className="row wrap" style={{ marginBottom: 12 }}>
         <div className="subtabs" role="tablist" aria-label="Saved views">
-          {PRESETS.map(p => <button key={p.id} type="button" className={activePreset?.id === p.id ? 'active' : ''} onClick={() => applyPreset(p)}>{p.label}</button>)}
+          {PRESETS.filter(p => p.id !== 'overdue' || meta?.due_dates !== false).map(p => <button key={p.id} type="button" className={activePreset?.id === p.id ? 'active' : ''} onClick={() => applyPreset(p)}>{p.label}</button>)}
         </div>
         <span className="spacer" />
         <a className="btn sm" href={exportUrl}><Icon name="download" />Export CSV</a>
@@ -159,7 +159,7 @@ export default function WorkPackages({ project }) {
               <option value="">Set version…</option><option value="none">No version</option>{project.versions.filter(v => v.status === 'open').map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           )}
-          <input type="date" aria-label="Set finish date" style={{ width: 150, height: 30 }} onChange={(e) => e.target.value && bulk({ due_date: e.target.value })} disabled={busy} />
+ {meta?.due_dates !== false && <input type="date" aria-label="Set finish date" style={{ width: 150, height: 30 }} onChange={(e) => e.target.value && bulk({ due_date: e.target.value })} disabled={busy} />}
           <button type="button" className="btn sm ghost" onClick={() => setSelected([])}>Clear selection</button>
         </div>
       )}
@@ -180,7 +180,7 @@ export default function WorkPackages({ project }) {
                 <th className="sortable hide-sm" onClick={() => sortBy('priority')}>Priority{sortMark('priority')}</th>
                 <th className="hide-sm">Source</th>
                 <th className="hide-sm">Sprints</th>
-                <th className="sortable" onClick={() => sortBy('due_date')}>Finish{sortMark('due_date')}</th>
+                {meta?.due_dates !== false && <th className="sortable" onClick={() => sortBy('due_date')}>Finish{sortMark('due_date')}</th>}
                 {!project && <th className="sortable hide-sm" onClick={() => sortBy('project')}>Project{sortMark('project')}</th>}
                 <th className="hide-sm" style={{ width: 130 }}>Progress</th>
               </tr>
@@ -212,6 +212,7 @@ export default function WorkPackages({ project }) {
 }
 
 function GroupRows({ label, rows, colSpan, project, selected, onToggle, onOpen }) {
+  const { meta } = useApp();
   return (
     <>
       {label && <tr className="group-row"><td colSpan={colSpan}>{label} <span className="muted">({rows.length})</span></td></tr>}
@@ -232,7 +233,7 @@ function GroupRows({ label, rows, colSpan, project, selected, onToggle, onOpen }
           <td className="hide-sm">{r.sprint_id
             ? <Link to={`/sprint-planning?sprint=${r.sprint_id}`} className="sp-code link" title={`${r.sprint_name}: open it in Sprint Board`}>SPR-{r.sprint_id}</Link>
             : <Link to="/sprint-planning" className="xs muted wl-nosprint" title="Open the tasks not in a sprint in Sprint Board">No Sprint</Link>}</td>
-          <td><Due date={r.due_date} closed={r.is_closed} /></td>
+          {meta?.due_dates !== false && <td><Due date={r.due_date} closed={r.is_closed} /></td>}
           {!project && <td className="hide-sm small soft ellipsis" style={{ maxWidth: 160 }}>{r.project_name}</td>}
           <td className="hide-sm"><Progress value={r.is_closed ? 100 : r.done_ratio} color={r.status_color} /></td>
         </tr>

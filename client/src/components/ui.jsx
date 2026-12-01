@@ -62,7 +62,7 @@ export function Priority({ name, color, position }) {
   );
 }
 export function Due({ date, closed }) {
-  const d = dueLabel(date, closed);
+  const d = date ? dueLabel(date, closed) : null;
   if (!d) return <span className="muted">—</span>;
   return <span className={`due ${d.tone}`}>{d.text}</span>;
 }

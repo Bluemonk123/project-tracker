@@ -444,10 +444,11 @@ function General() {
   const [name, setName] = useState(appName);
   const [acts, setActs] = useState(meta.activities.join('\n'));
   const [maxMb, setMaxMb] = useState(meta.maxUploadMb || 25);
+  const [dueOn, setDueOn] = useState(meta.due_dates !== false);
   const [busy, run] = useAsync();
   const save = async (e) => {
     e.preventDefault();
-    if (await run(() => api.patch('/admin/settings', { app_name: name, time_activities: acts.split('\n'), ...(meta.maxUploadFromEnv ? {} : { max_upload_mb: Number(maxMb) }) }), 'Settings saved')) { reload(); reloadMeta(); }
+    if (await run(() => api.patch('/admin/settings', { app_name: name, time_activities: acts.split('\n'), task_due_dates: dueOn, ...(meta.maxUploadFromEnv ? {} : { max_upload_mb: Number(maxMb) }) }), 'Settings saved')) { reload(); reloadMeta(); }
   };
   return (
     <form className="panel" onSubmit={save} style={{ maxWidth: 640 }}>
@@ -459,6 +460,10 @@ function General() {
           : 'Applies to task attachments, project documents, wiki and meeting files. Default 25 MB. Bigger files take more disk space on this computer.'}>
           <input type="number" min={1} max={2048} step={1} value={maxMb} disabled={meta.maxUploadFromEnv} onChange={(e) => setMaxMb(e.target.value)} style={{ maxWidth: 140 }} required />
         </Field>
+ <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={dueOn} onChange={(e) => setDueOn(e.target.checked)} style={{ marginTop: 3 }} />
+          <span><b>Due dates on tasks</b><span className="xs muted" style={{ display: 'block' }}>When on, new tasks get a due date from their priority (working days) and boards show due dates and overdue work. Off: no due dates anywhere.</span></span>
+        </label>
         <Field label="Time tracking activities" hint="One per line. People pick one when logging time."><textarea rows={8} value={acts} onChange={(e) => setActs(e.target.value)} /></Field>
       </div>
       <div className="modal-foot"><button className="btn primary" disabled={busy}>Save settings</button></div>

@@ -33,13 +33,15 @@ export function ActivityItem({ a }) {
 }
 
 export default function MyPage() {
-  const { user, projects } = useApp();
+  const { user, projects, meta } = useApp();
+  const dueOn = meta?.due_dates !== false; // due dates can be switched off
   const { data, error, loading, reload } = useLoad(() => api.get('/dashboard'), []);
   const [modal, setModal] = useState(null);
   if (loading && !data) return <div className="content"><Loading /></div>;
   if (error) return <div className="content"><ErrorBox error={error} /></div>;
   const t = data.today;
-  const groups = ORDER.map(k => ({ k, rows: data.myWork.filter(w => bucket(w.due_date, t) === k) })).filter(g => g.rows.length);
+  const groups = dueOn ? ORDER.map(k => ({ k, rows: data.myWork.filter(w => bucket(w.due_date, t) === k) })).filter(g => g.rows.length)
+    : (data.myWork.length ? [{ k: 'Open work', rows: data.myWork }] : []);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const weekDays = [...Array(5)].map((_, i) => addDays(data.weekStart, i));
@@ -51,7 +53,7 @@ export default function MyPage() {
       <div className="page-head">
         <div className="grow">
           <h1>{greeting}, {user.name.split(' ')[0]}</h1>
-          <p>{fmtDay(t)}. {data.counts.overdue ? `${data.counts.overdue} of your items are overdue.` : data.counts.open ? 'Nothing of yours is overdue.' : 'You have no open work assigned.'}</p>
+          <p>{fmtDay(t)}. {!dueOn ? (data.counts.open ? `${data.counts.open} open item${data.counts.open === 1 ? '' : 's'} assigned to you.` : 'You have no open work assigned.') : data.counts.overdue ? `${data.counts.overdue} of your items are overdue.` : data.counts.open ? 'Nothing of yours is overdue.' : 'You have no open work assigned.'}</p>
         </div>
         <div className="head-actions">
           <button className="btn" onClick={() => setModal('time')}><Icon name="clock" />Log time</button>
@@ -61,9 +63,9 @@ export default function MyPage() {
 
       <div className="figures figures-grad">
         <Link className="figure" to="/work-packages?assignee_id=me"><div className="n">{data.counts.open}</div><div className="l">Open and assigned to me</div><Icon name="list" className="fig-ico" /></Link>
-        <Link className={`figure${data.counts.overdue ? ' danger' : ''}`} to="/work-packages?assignee_id=me&overdue=1"><div className="n">{data.counts.overdue}</div><div className="l">Overdue</div><Icon name="alert" className="fig-ico" /></Link>
+        {dueOn && <><Link className={`figure${data.counts.overdue ? ' danger' : ''}`} to="/work-packages?assignee_id=me&overdue=1"><div className="n">{data.counts.overdue}</div><div className="l">Overdue</div><Icon name="alert" className="fig-ico" /></Link>
         <div className={`figure${data.counts.dueToday ? ' signal' : ''}`}><div className="n">{data.counts.dueToday}</div><div className="l">Due today</div><Icon name="calendar" className="fig-ico" /></div>
-        <div className="figure"><div className="n">{data.counts.dueWeek}</div><div className="l">Due in the next 7 days</div><Icon name="clock" className="fig-ico" /></div>
+        <div className="figure"><div className="n">{data.counts.dueWeek}</div><div className="l">Due in the next 7 days</div><Icon name="clock" className="fig-ico" /></div></>}
         <Link className="figure" to="/time"><div className="n">{fmtHours(weekTotal)}</div><div className="l">Logged this week</div><Icon name="activity" className="fig-ico" /></Link>
       </div>
 
@@ -83,7 +85,7 @@ export default function MyPage() {
                         <span className="xs muted"><TypeLabel name={w.type_name} color={w.type_color} />{'  '}{w.project_name}</span>
                       </div>
                       <span className="hide-sm"><StatusPill name={w.status_name} color={w.status_color} /></span>
-                      <span style={{ width: 110, textAlign: 'right' }}><Due date={w.due_date} /></span>
+                      {dueOn && <span style={{ width: 110, textAlign: 'right' }}><Due date={w.due_date} /></span>}
                     </li>
                   ))}
                 </ul>
@@ -101,7 +103,7 @@ export default function MyPage() {
                     <Link to={`/wp/${w.id}`} className="ellipsis grow" style={{ color: 'var(--ink)' }}>{w.subject}</Link>
                     <Person name={w.assignee_name} muted="Unassigned" />
                     <StatusPill name={w.status_name} color={w.status_color} />
-                    <span style={{ width: 100, textAlign: 'right' }}><Due date={w.due_date} /></span>
+                    {dueOn && <span style={{ width: 100, textAlign: 'right' }}><Due date={w.due_date} /></span>}
                   </li>
                 ))}
               </ul>

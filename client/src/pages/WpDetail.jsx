@@ -294,7 +294,8 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
     </select>
   );
   const isMilestone = !!wp.is_milestone;
-  const prioDays = cal?.priority_days?.[wp.priority_id] || null;
+  const dueOn = meta?.due_dates !== false; // due dates can be switched off
+  const prioDays = dueOn ? cal?.priority_days?.[wp.priority_id] || null : null;
   const curTab = isMilestone && tab === 'stages' ? 'relations' : tab;
   const comments = wp.journals;
   // comments (notes on their own) above the tabs; the change history in the side panel
@@ -515,12 +516,14 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 <span className="k">Start date</span>
                 <span className="v"><input type="date" value={wp.start_date || ''} disabled={!can.edit} max={wp.due_date || undefined} onChange={(e) => update({ start_date: e.target.value || null })} /></span>
               </>}
+              {dueOn && <>
               <span className="k">{isMilestone ? 'Date' : 'Due date'}</span>
               <span className="v">
                 <input type="date" value={wp.due_date || ''} disabled={!can.edit} min={wp.start_date || undefined}
                   onChange={(e) => update(isMilestone ? { start_date: e.target.value || null, due_date: e.target.value || null } : { due_date: e.target.value || null })} />
               </span>
               {wp.due_date && <><span className="k" /><span className="v" style={{ paddingLeft: 8 }}><Due date={wp.due_date} closed={wp.is_closed} /></span></>}
+              </>}
               {!isMilestone && prioDays && <><span className="k" /><span className="v xs muted" style={{ paddingLeft: 8 }}>{wp.priority_name.split(' ')[0]} = {prioDays} working day{prioDays === 1 ? '' : 's'}; changing the priority sets the due date again</span></>}
               {!isMilestone && <>
                 <span className="k">Estimated</span>

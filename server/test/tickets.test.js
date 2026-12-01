@@ -531,6 +531,7 @@ test('tasks: module field with suggestions and filter', async () => {
 });
 
 test('working calendar: priority days, off days, holidays drive due dates', async () => {
+  await admin.patch('/admin/settings', { task_due_dates: true }); // due dates are off by default
   const cal = (await admin.get('/work-calendar')).data;
   assert.deepEqual(cal.off_days, [0, 6]);
   assert.equal(cal.hours_per_day, 8);

@@ -92,6 +92,8 @@ test('projects, members and visibility', async () => {
 });
 
 test('work packages: create, edit rules, journal, relations', async () => {
+  assert.equal((await admin.get('/meta')).data.due_dates, false, 'due dates start switched off');
+  await admin.patch('/admin/settings', { task_due_dates: true }); // the due-date tests below need them on
   const meta = (await admin.get('/meta')).data;
   const inProgress = meta.statuses.find(s => s.name === 'In Develop').id;
   const done = meta.statuses.find(s => s.name === 'Closed').id;
@@ -1347,4 +1349,18 @@ test('sign-off: set a section HOD; rows without an HOD get it too', async () => 
   assert.equal(d.departments.find(x => x.project_id === p.id && x.department === 'Ops').hod, 'Neha');
   assert.deepEqual(d.rows.filter(x => x.project_id === p.id).map(x => x.hod).sort(), ['Kept', 'Neha']);
   assert.equal((await admin.patch('/signoff/sections', { project_id: p.id, department: 'Ops', hod: '' })).status, 400);
+});
+
+test('due dates switched off: new tasks get none, a due date sent is ignored, priority changes set none', async () => {
+  await admin.patch('/admin/settings', { task_due_dates: false });
+  assert.equal((await admin.get('/meta')).data.due_dates, false);
+  const t = (await admin.post('/work-packages', { project_id: ids.project, subject: 'No due date', due_date: '2026-12-31' })).data;
+  let w = (await admin.get(`/work-packages/${t.id}`)).data;
+  assert.equal(w.due_date, null);
+  await admin.patch(`/work-packages/${t.id}`, { priority_id: (await admin.get('/meta')).data.priorities.find(p => !p.no_timeline && p.tat_days)?.id, lock_version: w.lock_version });
+  w = (await admin.get(`/work-packages/${t.id}`)).data;
+  assert.equal(w.due_date, null);
+  await admin.patch(`/work-packages/${t.id}`, { due_date: '2026-12-31', lock_version: w.lock_version });
+  assert.equal((await admin.get(`/work-packages/${t.id}`)).data.due_date, null);
+  await admin.patch('/admin/settings', { task_due_dates: true });
 });

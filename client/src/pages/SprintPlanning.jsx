@@ -396,7 +396,7 @@ export default function SprintPlanning() {
                 <tr>
                   <th style={{ width: 34 }}><input type="checkbox" checked={allSel} aria-label="Select all" onChange={() => setSelected(allSel ? [] : rows.map(r => r.id))} /></th>
                   <th>ID</th><th>Type</th><th>Subject</th><th>Stage</th><th>Sprint</th><th>Assignee</th>
-                  <th className="hide-sm">Priority</th><th className="hide-sm sp-opt">Version</th><th className="hide-sm sp-opt">Location</th><th className="hide-sm sp-opt">Due</th>
+                  <th className="hide-sm">Priority</th><th className="hide-sm sp-opt">Version</th><th className="hide-sm sp-opt">Location</th>{meta?.due_dates !== false && <th className="hide-sm sp-opt">Due</th>}
                 </tr>
               </thead>
               <tbody>
@@ -420,7 +420,7 @@ export default function SprintPlanning() {
                     <td className="hide-sm"><Priority name={r.priority_name} color={r.priority_color} position={r.priority_position} /></td>
                     <td className="hide-sm sp-opt small soft ellipsis" style={{ maxWidth: 120 }}>{r.version_name || '—'}</td>
                     <td className="hide-sm sp-opt small soft">{LOCATIONS[r.location] || '—'}</td>
-                    <td className="hide-sm sp-opt"><Due date={r.due_date} closed={r.is_closed} /></td>
+                    {meta?.due_dates !== false && <td className="hide-sm sp-opt"><Due date={r.due_date} closed={r.is_closed} /></td>}
                   </tr>
                 ))}
               </tbody>
