@@ -77,9 +77,17 @@ export const PROJECT_STATUS = {
   on_track: { label: 'On track', color: '#2F7A4B' },
   at_risk: { label: 'At risk', color: '#C98A1B' },
   off_track: { label: 'Off track', color: '#C2453B' },
+  ready_to_go_live: { label: 'Ready to Go Live', color: '#7A4FA3' },
   finished: { label: 'Finished', color: '#3B6EA8' },
   discontinued: { label: 'Discontinued', color: '#5B6472' },
 };
+// Delivery stages, each Done or Pending (a project status too).
+export const PROJECT_STAGES = [['testing', 'Testing'], ['uat', 'UAT'], ['develop', 'Develop'], ['design', 'Design'],
+  ['training', 'Training'], ['review', 'Review'], ['documentation', 'Documentation'], ['approval', 'Approval']];
+for (const [k, l] of PROJECT_STAGES) {
+  PROJECT_STATUS[`${k}_done`] = { label: `${l} Done`, color: '#2D7F14', stage: k, state: 'done' };
+  PROJECT_STATUS[`${k}_pending`] = { label: `${l} Pending`, color: '#B25F00', stage: k, state: 'pending' };
+}
 
 export const MEETING_KINDS = {
   daily: 'Daily stand-up', weekly: 'Weekly meeting', review: 'Review', planning: 'Planning', other: 'Meeting',

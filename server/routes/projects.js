@@ -26,7 +26,10 @@ export function generateIdentifier(name) {
   return key;
 }
 
-const STATUSES = ['not_set', 'on_track', 'at_risk', 'off_track', 'finished', 'discontinued'];
+// Project status: the overall health, Ready to Go Live, and a Done / Pending state per delivery stage.
+export const STAGES = ['testing', 'uat', 'develop', 'design', 'training', 'review', 'documentation', 'approval'];
+const STATUSES = ['not_set', 'on_track', 'at_risk', 'off_track', 'ready_to_go_live', 'finished', 'discontinued',
+  ...STAGES.flatMap(s => [`${s}_done`, `${s}_pending`])];
 
 export function projectStats(ids) {
   if (!ids.length) return new Map();

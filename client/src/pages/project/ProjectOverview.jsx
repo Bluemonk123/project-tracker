@@ -7,7 +7,7 @@ import { Markdown, Avatar, Progress, Empty, Modal, Field, useAsync, MarkdownEdit
 import { WorkloadTable } from '../Overview.jsx';
 import { ActivityItem } from '../MyPage.jsx';
 import { KeyPeoplePanel } from '../../components/KeyPeople.jsx';
-import { fmtDate, fmtMeeting, MEETING_KINDS, PROJECT_STATUS, timeAgo } from '../../lib/format.js';
+import { fmtDate, fmtMeeting, MEETING_KINDS, PROJECT_STAGES, PROJECT_STATUS, timeAgo } from '../../lib/format.js';
 
 function StatusModal({ project, onClose, onSaved }) {
   const [status, setStatus] = useState(project.status);
@@ -17,10 +17,24 @@ function StatusModal({ project, onClose, onSaved }) {
   return (
     <Modal title="Update project status" onClose={onClose} onSubmit={save} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>Save status</button></>}>
       <div className="row wrap">
-        {Object.entries(PROJECT_STATUS).map(([k, v]) => (
+        {Object.entries(PROJECT_STATUS).filter(([, v]) => !v.stage).map(([k, v]) => (
           <label key={k} className="check" style={{ padding: '6px 10px', border: '1px solid var(--line)', borderRadius: 7, borderColor: status === k ? v.color : undefined }}>
             <input type="radio" name="st" checked={status === k} onChange={() => setStatus(k)} />{v.label}
           </label>
+        ))}
+      </div>
+      <div className="ps-stages" role="group" aria-label="Stage">
+        {[0, 1].map(i => <div key={i} className={`ps-stages-head${i ? ' second' : ''}`} aria-hidden={i ? 'true' : undefined}><span>Stage</span><span>Done</span><span>Pending</span></div>)}
+        {PROJECT_STAGES.map(([k, l]) => (
+          <div key={k} className="ps-stage">
+            <span>{l}</span>
+            {['done', 'pending'].map(st => {
+              const key = `${k}_${st}`;
+              return <label key={st} className={`ps-pick ${st}${status === key ? ' on' : ''}`} title={PROJECT_STATUS[key].label}>
+                <input type="radio" name="st" checked={status === key} onChange={() => setStatus(key)} aria-label={PROJECT_STATUS[key].label} />
+              </label>;
+            })}
+          </div>
         ))}
       </div>
       <Field label="What's the situation?" hint="Shown to managers on the overview page. Members get a notification."><textarea rows={3} value={why} onChange={(e) => setWhy(e.target.value)} /></Field>

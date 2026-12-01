@@ -697,6 +697,27 @@ function migrate() {
       setSetting('migration_ticket_no_5digit_v1', '1');
     });
   }
+  // Project statuses grew (Ready to Go Live, Done / Pending per stage): the old fixed list in the projects table is
+  // lifted (SQLite can't change a CHECK in place, so the table is rebuilt once with its data, indexes and triggers).
+  if (!getSetting('migration_project_status_open_v1')) {
+    const old = get("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'projects'")?.sql || '';
+    if (/CHECK\s*\(\s*status\s+IN/i.test(old)) {
+      const extras = all("SELECT sql FROM sqlite_master WHERE tbl_name = 'projects' AND type IN ('index','trigger') AND sql IS NOT NULL").map(r => r.sql);
+      const cols = all('PRAGMA table_info(projects)').map(c => `"${c.name}"`).join(', ');
+      const newSql = old.replace(/CHECK\s*\(\s*status\s+IN\s*\([^)]*\)\s*\)/i, '').replace(/^CREATE TABLE\s+("?projects"?)/i, 'CREATE TABLE projects_new');
+      db.exec('PRAGMA foreign_keys = OFF');
+      try {
+        tx(() => {
+          db.exec(newSql);
+          db.exec(`INSERT INTO projects_new(${cols}) SELECT ${cols} FROM projects`);
+          db.exec('DROP TABLE projects');
+          db.exec('ALTER TABLE projects_new RENAME TO projects');
+          for (const x of extras) db.exec(x);
+        });
+      } finally { db.exec('PRAGMA foreign_keys = ON'); }
+    }
+    setSetting('migration_project_status_open_v1', '1');
+  }
   // Statuses = the six board stages: New, In Design, In Develop, In Testing, Closed, Rejected. Every other status is
   // merged into the stage it belonged to (tasks and their history follow), so there is one list everywhere.
   if (!getSetting('migration_statuses_six_v1')) {

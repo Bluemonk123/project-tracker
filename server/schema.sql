@@ -62,8 +62,7 @@ CREATE TABLE IF NOT EXISTS projects (
   identifier         TEXT NOT NULL UNIQUE COLLATE NOCASE,
   description        TEXT,
   color              TEXT NOT NULL DEFAULT '#0070C0',
-  status             TEXT NOT NULL DEFAULT 'not_set'
-                     CHECK (status IN ('not_set','on_track','at_risk','off_track','finished','discontinued')),
+  status             TEXT NOT NULL DEFAULT 'not_set',  -- checked in routes/projects.js (STATUSES)
   status_explanation TEXT,
   parent_id          INTEGER REFERENCES projects(id) ON DELETE SET NULL,
   manager_id         INTEGER REFERENCES users(id) ON DELETE SET NULL,
