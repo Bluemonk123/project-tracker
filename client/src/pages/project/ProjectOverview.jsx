@@ -3,7 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { api, qs } from '../../api.js';
 import { useApp, useLoad } from '../../context.jsx';
 import Icon from '../../components/Icon.jsx';
-import { Markdown, Avatar, Progress, Empty, Modal, Field, useAsync, MarkdownEditor, confirmDialog, ProjectStatus } from '../../components/ui.jsx';
+import { Markdown, Avatar, Progress, Empty, Modal, Field, useAsync, MarkdownEditor, confirmDialog, ProjectStatus, StageFlow } from '../../components/ui.jsx';
 import { WorkloadTable } from '../Overview.jsx';
 import { ActivityItem } from '../MyPage.jsx';
 import { KeyPeoplePanel } from '../../components/KeyPeople.jsx';
@@ -89,6 +89,7 @@ export default function ProjectOverview() {
                 <ProjectStatus status={project.status} />
                 {project.status_explanation && <span className="soft">{project.status_explanation}</span>}
               </div>
+              <StageFlow status={project.status} />
               {project.description ? <Markdown text={project.description} /> : <p className="muted small" style={{ margin: 0 }}>No description yet.</p>}
               <div className="row wrap small soft" style={{ gap: 18 }}>
                 {project.manager && <span>Manager <b style={{ color: 'var(--ink)' }}>{project.manager.name}</b></span>}

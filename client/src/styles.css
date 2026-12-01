@@ -1667,3 +1667,17 @@ a.ov-stage-row:hover { background: var(--sunken); }
 @media (max-width: 560px) { .ps-stages { grid-template-columns: 1fr; } .ps-stages-head.second { display: none; } .ps-stages > :nth-child(even) { border-left: 0; } }
 .pb-envmeta { border-bottom: 1px solid var(--line); }
 .pb-rn-latest { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; margin-left: 8px; }
+
+/* Stage flow: Documentation → … → Done */
+.sf-flow { list-style: none; margin: 0; padding: 4px 10px; display: flex; overflow-x: auto; gap: 0; }
+.sf-step { flex: 1 1 0; min-width: 68px; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; text-align: center; }
+.sf-step::before { content: ''; position: absolute; top: 11px; left: calc(-50% + 13px); right: calc(50% + 13px); height: 2px; background: var(--line); }
+.sf-step:first-child::before { display: none; }
+.sf-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--surface); border: 2px solid var(--line); color: var(--ink-3); position: relative; z-index: 1; }
+.sf-label { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.sf-step.complete .sf-dot { background: #2D7F14; border-color: #2D7F14; color: #fff; }
+.sf-step.complete::before, .sf-step.active::before { background: #2D7F14; }
+.sf-step.complete .sf-label { color: var(--ink-2); }
+.sf-step.active .sf-dot { border-color: var(--brand-orange, #E8840C); color: var(--brand-orange, #E8840C); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-orange, #E8840C) 20%, transparent); }
+.sf-step.active .sf-label { color: var(--ink); font-weight: 650; }
+.pb-stageflow { padding: 12px 16px; border-bottom: 1px solid var(--line); }

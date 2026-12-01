@@ -4,7 +4,7 @@ import { api, csrfHeaders, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import Icon from '../components/Icon.jsx';
 import { STATUS, POSITION_ORDER, POSITION_SHORT } from '../components/KeyPeople.jsx';
-import { Loading, ErrorBox, Empty, Field, Modal, Markdown, MarkdownEditor, Person, ProjectStatus, Popover, MoreMenu, UserSelect, confirmDialog, useAsync } from '../components/ui.jsx';
+import { Loading, ErrorBox, Empty, Field, Modal, Markdown, MarkdownEditor, Person, ProjectStatus, StageFlow, Popover, MoreMenu, UserSelect, confirmDialog, useAsync } from '../components/ui.jsx';
 import { fmtSize, timeAgo, fmtDateTime } from '../lib/format.js';
 import { OccupancySelect } from './project/Members.jsx';
 import { StatusTag, TechModal } from './project/Technologies.jsx';
@@ -76,6 +76,7 @@ function ProjectDetails({ data, reload }) {
         <h3>{p.name}</h3>
         <div className="actions"><ProjectStatus status={p.status} /><Link className="btn sm ghost" to={`/projects/${p.identifier}`}>Open project</Link></div>
       </div>
+      <div className="pb-stageflow"><StageFlow status={p.status} /></div>
       <div className="pb-tech-meta pb-envmeta">
         <PbRow label="Environment">
           <EnvPicker value={envs} options={data.options.environments} disabled={!can.brief}

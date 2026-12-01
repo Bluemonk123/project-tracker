@@ -80,6 +80,36 @@ export function ProjectStatus({ status }) {
   return <Pill color={s.color}>{s.label}</Pill>;
 }
 
+// Delivery stage flow, in order. The project status sets where it stands: "UAT Pending" = at UAT, "UAT Done" = UAT
+// complete and the next stage is current, Ready to Go Live = every stage complete with Done current, Finished = all done.
+export const STAGE_FLOW = [['documentation', 'Documentation'], ['design', 'Design'], ['develop', 'Develop'], ['testing', 'Testing'],
+  ['uat', 'UAT'], ['review', 'Review'], ['approval', 'Approval'], ['training', 'Training'], ['done', 'Done']];
+export function stageIndex(status) {
+  if (status === 'finished') return STAGE_FLOW.length;          // everything complete
+  if (status === 'ready_to_go_live') return STAGE_FLOW.length - 1; // at Done
+  const m = /^(.+)_(done|pending)$/.exec(status || '');
+  if (!m) return -1;
+  const i = STAGE_FLOW.findIndex(([k]) => k === m[1]);
+  if (i < 0) return -1;
+  return m[2] === 'done' ? i + 1 : i;
+}
+export function StageFlow({ status, showActive = true }) {
+  const at = showActive ? stageIndex(status) : -1;
+  return (
+    <ol className="sf-flow" aria-label="Stage flow">
+      {STAGE_FLOW.map(([k, label], i) => {
+        const state = at < 0 ? '' : i < at ? 'complete' : i === at ? 'active' : '';
+        return (
+          <li key={k} className={`sf-step ${state}`} aria-current={state === 'active' ? 'step' : undefined}>
+            <span className="sf-dot">{state === 'complete' ? <Icon name="check" size={11} /> : i + 1}</span>
+            <span className="sf-label">{label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export const Loading = () => <div className="loading"><span className="spinner" aria-label="Loading" /></div>;
 export const ErrorBox = ({ error }) => (error ? <div className="error-box" role="alert">{error.message || String(error)}</div> : null);
 export function Empty({ title, children, action, small }) {
