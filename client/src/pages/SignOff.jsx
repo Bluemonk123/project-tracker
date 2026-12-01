@@ -195,9 +195,64 @@ function SectionModal({ tabs, currentTab, onClose, onSaved }) {
           </Field>
         ) : <span />}
         <Field label="Section name"><input type="text" value={v.department} onChange={set('department')} required placeholder="e.g. Procurement" autoFocus /></Field>
-        <Field label="HOD (optional)"><input type="text" value={v.hod} onChange={set('hod')} placeholder="e.g. Surinder" /></Field>
+        <Field label="HOD (optional)"><PeoplePicker label="HOD" value={v.hod} onChange={(x) => setV(s => ({ ...s, hod: x }))} /></Field>
       </div>
     </Modal>
+  );
+}
+
+// Reviewer names are stored as one comma-separated string ("Rinku, Arpit").
+export const splitNames = (s) => [...new Set(String(s || '').split(',').map(x => x.trim()).filter(Boolean))];
+
+// Pick people from the app's users: several (reviewers) or one (HOD). Names already saved that aren't users are
+// kept. People who can manage users can add a New User (name + email) without leaving the form.
+function PeoplePicker({ value, onChange, multiple = false, placeholder, label }) {
+  const { activeUsers, can, isAdmin, reloadMeta } = useApp();
+  const canAddUser = isAdmin || can('admin.users');
+  const names = multiple ? splitNames(value) : (String(value || '').trim() ? [String(value).trim()] : []);
+  const [adding, setAdding] = useState(null); // { name, email } while creating a user
+  const [busy, run] = useAsync();
+  const emit = (list) => onChange(multiple ? list.join(', ') : (list[list.length - 1] || ''));
+  const pick = (e) => {
+    const id = e.target.value; e.target.value = '';
+    if (id === 'new') { setAdding({ name: '', email: '' }); return; }
+    const u = activeUsers.find(x => String(x.id) === id);
+    if (u && !names.includes(u.name)) emit(multiple ? [...names, u.name] : [u.name]);
+  };
+  const create = async () => {
+    const name = adding.name.trim(), email = adding.email.trim();
+    if (!name || !email) return;
+    const ok = await run(() => api.post('/admin/users', { name, email, role_ids: [] }), `${name} added`);
+    if (ok) { reloadMeta?.(); emit(multiple ? [...names, name] : [name]); setAdding(null); }
+  };
+  const free = activeUsers.filter(u => !names.includes(u.name));
+  return (
+    <div className="so-picker">
+      {names.length > 0 && (
+        <div className="so-chips">
+          {names.map(n => (
+            <span key={n} className="so-chip">{n}
+              <button type="button" onClick={() => emit(names.filter(x => x !== n))} aria-label={`Remove ${n}`} title="Remove"><Icon name="x" size={12} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+      {(
+        <select value="" onChange={pick} aria-label={label}>
+          <option value="">{placeholder || (multiple ? (names.length ? 'Add another…' : 'Choose people…') : (names.length ? 'Change…' : 'Choose a person…'))}</option>
+          {free.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+          {canAddUser && <option value="new">New User…</option>}
+        </select>
+      )}
+      {adding && (
+        <div className="so-newuser">
+          <input type="text" value={adding.name} onChange={(e) => setAdding(a => ({ ...a, name: e.target.value }))} placeholder="Name" aria-label="New user name" autoFocus />
+          <input type="email" value={adding.email} onChange={(e) => setAdding(a => ({ ...a, email: e.target.value }))} placeholder="name@company.com" aria-label="New user email" />
+          <button type="button" className="btn sm primary" disabled={busy || !adding.name.trim() || !adding.email.trim()} onClick={create}>Add</button>
+          <button type="button" className="btn sm ghost" onClick={() => setAdding(null)}>Cancel</button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -233,9 +288,9 @@ function EditModal({ item, departments, onClose, onSaved }) {
       <div className="form-grid">
         <Field label="Linked tasks" hint="Task IDs, e.g. DSWL-66, DSWL-70"><input type="text" value={v.task_keys} onChange={set('task_keys')} placeholder="DSWL-66, DSWL-70" /></Field>
         <Field label="Review date"><input type="date" value={v.review_date || ''} onChange={set('review_date')} /></Field>
-        <Field label="Reviewed by"><input type="text" value={v.reviewed_by} onChange={set('reviewed_by')} placeholder="e.g. Chanchal, Rahul" /></Field>
+        <Field label="Reviewed by" hint="One or more people"><PeoplePicker multiple label="Reviewed by" value={v.reviewed_by} onChange={(x) => setV(s => ({ ...s, reviewed_by: x }))} /></Field>
         <Field label="Reviewer status">{status('reviewer_status', 'reviewed_by')}</Field>
-        <Field label="HOD"><input type="text" value={v.hod} onChange={set('hod')} /></Field>
+        <Field label="HOD"><PeoplePicker label="HOD" value={v.hod} onChange={(x) => setV(s => ({ ...s, hod: x }))} /></Field>
         <Field label="HOD status">{status('hod_status', 'hod')}</Field>
       </div>
     </Modal>
@@ -247,7 +302,7 @@ function Mark({ name, status, onToggle, label }) {
   if (!String(name || '').trim()) return <span className="so-person"><span className="so-name muted">—</span></span>; // nobody to mark OK yet
   return (
     <span className="so-person">
-      <span className="so-name">{name || <span className="muted">—</span>}</span>
+      <span className="so-names">{splitNames(name).map(n => <span key={n} className="so-chip static">{n}</span>)}</span>
       <button type="button" className={`so-mark ${ok ? 'ok' : 'pending'}`} disabled={!onToggle} onClick={onToggle}
         title={`${label}: ${ok ? 'OK (click to mark pending)' : 'Pending (click to mark OK)'}`} aria-label={`${label} ${ok ? 'OK' : 'pending'}`}>
         {ok ? <Icon name="check" size={13} /> : '?'}

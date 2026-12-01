@@ -1573,6 +1573,14 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .so-subject { max-width: 520px; white-space: pre-wrap; word-break: break-word; }
 .so-person { display: inline-flex; align-items: center; gap: 8px; }
 .so-name { font-size: var(--fs-sm); }
+.so-names { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.so-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--sunken); color: var(--ink-2); border: 1px solid var(--line); font-size: var(--fs-xs, 12px); line-height: 1.5; white-space: nowrap; }
+.so-chip button { border: 0; background: none; padding: 0; display: inline-grid; place-items: center; color: inherit; opacity: .6; cursor: pointer; }
+.so-chip button:hover { opacity: 1; }
+.so-picker { display: flex; flex-direction: column; gap: 6px; }
+.so-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.so-newuser { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.so-newuser input { flex: 1 1 140px; min-width: 0; }
 .so-mark { width: 22px; height: 22px; border-radius: 50%; border: 0; display: inline-grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; cursor: pointer; }
 .so-mark:disabled { cursor: default; }
 .so-mark.ok { background: #33B014; color: #fff; }
