@@ -443,7 +443,7 @@ CREATE INDEX IF NOT EXISTS idx_approval_sections ON project_approval_sections(pr
 -- Times in the ticket tables are ISO 8601 UTC strings (2026-11-16T11:52:00.000Z).
 CREATE TABLE IF NOT EXISTS tickets (
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-  ticket_no          INTEGER NOT NULL UNIQUE,              -- 8 digits, from 10000001
+  ticket_no          INTEGER NOT NULL UNIQUE,              -- 5 digits, from 10001 (was 8 digits before Dec 2026)
   status             TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','pending','hold','solved')),
   subject            TEXT,
   feedback           TEXT NOT NULL,                        -- the description (first message)

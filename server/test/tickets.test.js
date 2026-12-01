@@ -80,12 +80,12 @@ test('CSRF: a change without the token is refused', async () => {
 test('intake 1: Raise Ticket creates an open Support ticket and alerts admins and agents', async () => {
   const r = await staff.post('/tickets/raise', form({ subject: '', description: 'Printer on floor 2 is offline\nsecond line' }, [['shot.png', PNG]]));
   assert.equal(r.status, 201, JSON.stringify(r.data));
-  assert.equal(r.data.ticket_no, 10000001);
+  assert.equal(r.data.ticket_no, 10001);
   assert.deepEqual(r.data.warnings, []);
   ids.t1 = r.data.ticket_no;
   const t = get('SELECT * FROM tickets WHERE ticket_no = ?', ids.t1);
   assert.equal(t.status, 'open'); assert.equal(t.group_name, 'Support'); assert.equal(t.channel, 'web'); assert.equal(t.requester_user_id, ids.staff);
-  assert.ok(notes(ids.admin).some(n => n.reason === 'ticket_new' && n.message.startsWith('New Ticket 10000001')));
+  assert.ok(notes(ids.admin).some(n => n.reason === 'ticket_new' && n.message.startsWith('New Ticket 10001')));
   assert.ok(notes(ids.agent).some(n => n.reason === 'ticket_new'));
   assert.equal(get('SELECT COUNT(*) AS n FROM audit_log WHERE action = ? AND entity_id = ?', 'TICKET_CREATED', t.id).n, 1);
   assert.equal((await staff.post('/tickets/raise', form({ description: '  ' }))).status, 400);
@@ -110,7 +110,7 @@ test('attachments: bad files are refused, the ticket is still created', async ()
   run('DELETE FROM tickets WHERE id = ?', t.id);
   // a good file is stored under a generated name and can be downloaded by an agent, not by another member of staff
   const a = get('SELECT * FROM ticket_attachments WHERE ticket_id = (SELECT id FROM tickets WHERE ticket_no = ?)', ids.t1);
-  assert.match(a.stored_name, /^tkt_10000001_1_\d+[0-9a-f]{4}\.png$/);
+  assert.match(a.stored_name, /^tkt_10001_1_\d+[0-9a-f]{4}\.png$/);
   assert.equal((await agent.get(`/ticket-attachments/${a.id}`)).status, 200);
   assert.equal((await staff.get(`/ticket-attachments/${a.id}`)).status, 200);
   assert.equal((await other.get(`/ticket-attachments/${a.id}`)).status, 404);
@@ -197,8 +197,8 @@ test('reply + Submit as Pending: stored, status set, logged, staff requester ale
   assert.ok(lines.includes('Status changed from Open to Pending'));
   const n = notes(ids.staff).slice(before);
   assert.equal(n.length, 1);
-  assert.match(n[0].message, /^Reply on ticket 10000001: Ravi Agent replied: Can you send the printer name\? Status is now Pending\./);
-  assert.equal(n[0].link, '/tickets-raised?ticket=10000001');
+  assert.match(n[0].message, /^Reply on ticket 10001: Ravi Agent replied: Can you send the printer name\? Status is now Pending\./);
+  assert.equal(n[0].link, '/tickets-raised?ticket=10001');
   assert.equal(get('SELECT COUNT(*) AS n FROM ticket_attachments WHERE message_id IS NOT NULL AND ticket_id = ?', t.id).n, 1);
   // internal note: never reaches the requester
   const before2 = notes(ids.staff).length;
@@ -241,11 +241,11 @@ test('field edits validate, log and audit; assigning alerts the assignee; engine
   assert.equal(r.status, 200);
   assert.ok(all("SELECT body FROM ticket_messages WHERE ticket_id = ?", tid).some(m => m.body === 'Priority changed from urgent to high'));
   assert.equal(get("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'TICKET_UPDATED' AND entity_id = ?", tid).n, auditBefore + 1);
-  assert.match(notes(ids.staff).slice(staffBefore)[0].message, /^Ticket 10000006 updated: Priority changed from urgent to high\./);
+  assert.match(notes(ids.staff).slice(staffBefore)[0].message, /^Ticket 10006 updated: Priority changed from urgent to high\./);
   // assign to admin: admin is alerted
   r = await agent.patch(`/tickets/${ids.t2}`, { assignee_id: ids.admin });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.ok(notes(ids.admin).some(n => n.reason === 'ticket_assigned' && n.message === 'Ticket 10000006 assigned to you — Ravi Agent assigned you: VPN drops'));
+  assert.ok(notes(ids.admin).some(n => n.reason === 'ticket_assigned' && n.message === 'Ticket 10006 assigned to you — Ravi Agent assigned you: VPN drops'));
   assert.ok(all("SELECT body FROM ticket_messages WHERE ticket_id = ?", tid).some(m => m.body === 'Assigned to Asha Admin'));
   // a "Support" team limits the engineers to its lead and members
   const team = (await admin.post('/teams', { name: 'Support Desk', lead_id: ids.agent })).data;
@@ -284,7 +284,7 @@ test('extra 1: requester reply reopens a pending ticket and alerts the assignee'
   assert.equal(r.data.status, 'open');
   const n = notes(ids.agent).slice(before);
   assert.equal(n.length, 1);
-  assert.match(n[0].message, /^Reply on ticket 10000001 — Sam Staff replied: It is PRN-204/);
+  assert.match(n[0].message, /^Reply on ticket 10001 — Sam Staff replied: It is PRN-204/);
   assert.equal((await admin.post(`/tickets/${ids.t1}/thread/reply`, form({ body: 'not mine' }))).status, 403);
 });
 
@@ -300,7 +300,7 @@ test('close from Tickets Raised: admin only, notes in the thread, requester aler
   assert.ok(thread.messages.some(m => m.body === 'Closing note: Printer replaced'));
   assert.ok(thread.messages.some(m => m.body === 'Closed from Tickets Raised — Printer replaced'));
   assert.equal(thread.ticket.simple_status, 'Closed');
-  assert.match(notes(ids.staff).slice(before)[0].message, /Ticket 10000001 is Solved: Asha Admin closed your ticket\. Closing notes: Printer replaced/);
+  assert.match(notes(ids.staff).slice(before)[0].message, /Ticket 10001 is Solved: Asha Admin closed your ticket\. Closing notes: Printer replaced/);
   assert.equal((await admin.post(`/tickets/${ids.t1}/close`, {})).status, 400);
   const board = (await agent.get('/ticket-board?card=solved')).data;
   assert.deepEqual(board.rows.map(x => x.ticket_no), [ids.t1]);

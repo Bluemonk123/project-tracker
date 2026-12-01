@@ -388,7 +388,7 @@ function migrate() {
         || get("SELECT id FROM statuses WHERE board_column IS NULL OR board_column <> 'tickets' ORDER BY position LIMIT 1")?.id;
       const defType = get("SELECT id FROM types WHERE name <> 'Ticket' ORDER BY position LIMIT 1")?.id;
       for (const w of wps) {
-        const no = get('SELECT COALESCE(MAX(ticket_no), 10000000) + 1 AS n FROM tickets').n;
+        const no = get('SELECT COALESCE(MAX(ticket_no), 10000) + 1 AS n FROM tickets').n;
         const solved = w.is_closed ? 1 : 0;
         const tid = run(`INSERT INTO tickets(ticket_no, status, subject, feedback, priority, ticket_type, group_name, channel, source,
                            requester_kind, requester_user_id, raised_by, requester_email, assignee_id, raised_on, solved_at, created_by, created_at, updated_at)
@@ -681,6 +681,20 @@ function migrate() {
       run('UPDATE work_packages SET due_date = NULL WHERE due_date IS NOT NULL');
       setSetting('task_due_dates', '0');
       setSetting('migration_clear_due_dates_v1', '1');
+    });
+  }
+  // Ticket numbers shortened from 8 digits (10000001…) to 5 (10001…): every ticket keeps its order, and its
+  // notifications are rewritten to the new number. Old numbers still open the ticket (see oldTicketNo).
+  if (!getSetting('migration_ticket_no_5digit_v1')) {
+    tx(() => {
+      for (const t of all('SELECT id, ticket_no FROM tickets WHERE ticket_no >= 10000000 ORDER BY ticket_no')) {
+        const nu = t.ticket_no - 9990000;
+        run('UPDATE tickets SET ticket_no = ? WHERE id = ?', nu, t.id);
+        run('UPDATE notifications SET message = replace(message, ?, ?), link = replace(link, ?, ?) WHERE ticket_id = ?', String(t.ticket_no), String(nu), String(t.ticket_no), String(nu), t.id);
+      }
+      const last = Number(getSetting('ticket_last_no'));
+      if (last >= 10000000) setSetting('ticket_last_no', String(last - 9990000));
+      setSetting('migration_ticket_no_5digit_v1', '1');
     });
   }
   // Statuses = the six board stages: New, In Design, In Develop, In Testing, Closed, Rejected. Every other status is

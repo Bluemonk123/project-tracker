@@ -300,7 +300,7 @@ function createTicket(req, f, files) {
   const t = tx(() => {
     // the number is taken and used inside one transaction, so two tickets can never get the same one;
     // a counter means a deleted ticket's number is never handed out again
-    const no = Math.max(Number(getSetting('ticket_last_no')) || 10000000, get('SELECT COALESCE(MAX(ticket_no), 10000000) AS n FROM tickets').n) + 1;
+    const no = Math.max(Number(getSetting('ticket_last_no')) || 10000, get('SELECT COALESCE(MAX(ticket_no), 10000) AS n FROM tickets').n) + 1;
     setSetting('ticket_last_no', no);
     const row = {
       ticket_no: no, status: 'open', subject: f.subject || null, feedback: f.feedback, priority: f.priority || 'normal',
@@ -327,8 +327,10 @@ function createTicket(req, f, files) {
 // (matched by the ticket number in its headers or subject, from the requester's own address) is added to that
 // ticket; anything else becomes a new ticket on the Email channel. Returns what was done.
 const EMAIL_SYS = { user: null, ip: null };
-const TICKET_IN_HEADERS = /ticket-(\d{8})-/g;
-const TICKET_IN_SUBJECT = /\bticket\s*#?\s*(\d{8})\b|#(\d{8})\b/i;
+const TICKET_IN_HEADERS = /ticket-(\d{5,8})-/g;
+// A ticket number from before the switch to 5 digits (10000001 → 10001), as in old emails and links.
+const oldTicketNo = (n) => (Number(n) >= 10000000 ? Number(n) - 9990000 : Number(n));
+const TICKET_IN_SUBJECT = /\bticket\s*#?\s*(\d{5,8})\b|#(\d{5,8})\b/i;
 const cleanEmailSubject = (s) => String(s || '').replace(/^\s*(\[[^\]]*\]\s*)*((re|fw|fwd|aw|wg)\s*:\s*)+/i, '').replace(/^\s*(\[[^\]]*\]\s*)+/, '').trim();
 const asUpload = (a) => ({ originalname: Buffer.from(String(a.filename || 'file'), 'utf8').toString('latin1'), buffer: a.content });
 
@@ -364,9 +366,9 @@ export function ingestEmail(m) {
 
   // 1. a reply to an existing ticket
   const nos = new Set();
-  for (const h of [m.inReplyTo, ...(m.references || [])]) for (const x of String(h || '').matchAll(TICKET_IN_HEADERS)) nos.add(Number(x[1]));
+  for (const h of [m.inReplyTo, ...(m.references || [])]) for (const x of String(h || '').matchAll(TICKET_IN_HEADERS)) nos.add(oldTicketNo(x[1]));
   const sm = String(m.subject || '').match(TICKET_IN_SUBJECT);
-  if (sm) nos.add(Number(sm[1] || sm[2]));
+  if (sm) nos.add(oldTicketNo(sm[1] || sm[2]));
   for (const no of nos) {
     const t = get('SELECT * FROM tickets WHERE ticket_no = ?', no);
     if (!t) continue;
@@ -585,8 +587,8 @@ export function boardTickets(req, assignee) {
 
 // --- Ticket screen
 function findTicket(no) {
-  if (!/^\d{8}$/.test(String(no))) fail(404, 'Ticket not found.');
-  return get('SELECT * FROM tickets WHERE ticket_no = ?', Number(no)) || fail(404, 'Ticket not found.');
+  if (!/^\d{5,8}$/.test(String(no))) fail(404, 'Ticket not found.');
+  return get('SELECT * FROM tickets WHERE ticket_no = ?', oldTicketNo(no)) || fail(404, 'Ticket not found.');
 }
 function requesterWhere(t) {
   if (t.requester_user_id) return ['requester_user_id = ?', [t.requester_user_id]];
