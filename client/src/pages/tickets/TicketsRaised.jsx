@@ -7,6 +7,8 @@ import Icon from '../../components/Icon.jsx';
 import { Loading, ErrorBox, Empty, Modal, Field } from '../../components/ui.jsx';
 import { TicketStatus, TicketPriority, fmtLocal, fmtShort, FilePicker, toForm, AttachmentList, ThreadItem, FullEmailButton, EmailToTicket } from './common.jsx';
 import RaiseTicketModal from './RaiseTicketModal.jsx';
+import ConvertTicketModal from './ConvertTicketModal.jsx';
+import { useTaskPanel } from '../../components/TaskPanel.jsx';
 
 const agePill = (days) => (days < 1 ? ['Today', 'ok'] : days <= 7 ? [`${days}d`, 'blue'] : days <= 30 ? [`${days}d`, 'amber'] : [`${days}d`, 'red']);
 
@@ -15,6 +17,8 @@ export default function TicketsRaised() {
   const { data, error, loading, reload } = useLoad(() => api.get('/tickets-raised'), []);
   const [raise, setRaise] = useState(false);
   const [closing, setClosing] = useState(null);
+  const [converting, setConverting] = useState(null);
+  const taskPanel = useTaskPanel(() => reload());
   const open = sp.get('ticket');
   const setOpen = (no) => { const n = new URLSearchParams(sp); if (no) n.set('ticket', no); else n.delete('ticket'); setSp(n); };
   useEffect(() => {
@@ -41,13 +45,14 @@ export default function TicketsRaised() {
         {!rows.length ? <Empty title="No tickets yet">Use “Raise ticket” to ask the support team for help.</Empty> : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Ticket</th><th>Raised on</th><th>Raised by</th><th>Description</th><th>Files</th><th>Age</th><th>State</th><th /></tr></thead>
+              <thead><tr><th>Ticket</th><th>Task ID</th><th>Raised on</th><th>Raised by</th><th>Description</th><th>Files</th><th>Age</th><th>State</th><th /></tr></thead>
               <tbody>
                 {rows.map(t => {
                   const [ageLabel, tone] = agePill(t.age_days);
                   return (
                     <tr key={t.ticket_no}>
                       <td className="small num" style={{ textAlign: 'left' }}><button type="button" className="link-btn tr-open" onClick={() => setOpen(t.ticket_no)} title="Open the ticket">#{t.ticket_no}</button></td>
+                      <td className="small"><TaskCell t={t} canConvert={data.can_convert} onOpen={taskPanel.open} onConvert={() => setConverting(t)} /></td>
                       <td className="small" title={fmtLocal(t.raised_on)}>{fmtShort(t.raised_on)}</td>
                       <td className="small">{t.raised_by}</td>
                       <td className="subject"><div className="ellipsis"><button type="button" className="link-btn tr-open tr-subject" onClick={() => setOpen(t.ticket_no)} title="Open the ticket">{t.subject_display}</button></div><div className="xs muted ellipsis">{t.description}</div></td>
@@ -69,8 +74,17 @@ export default function TicketsRaised() {
       {open && <ConversationModal no={open} onClose={() => setOpen(null)} onChanged={reload} onCloseTicket={(t) => setClosing(t)} />}
       {closing && <CloseModal ticket={closing} onClose={() => setClosing(null)} onDone={() => { setClosing(null); reload(); }} />}
       {raise && <RaiseTicketModal onClose={() => { setRaise(false); reload(); }} />}
+      {converting && <ConvertTicketModal ticket={converting} onClose={() => setConverting(null)} onCreated={() => { setConverting(null); reload(); }} />}
+      {taskPanel.panel}
     </div>
   );
+}
+
+// The task a ticket became (opens in the side panel), or "Convert to Task" for an open ticket without one.
+export function TaskCell({ t, canConvert, onOpen, onConvert }) {
+  if (t.task_id) return <button type="button" className="link-btn tk-task-link" onClick={(e) => { e.stopPropagation(); onOpen(t.task_id); }} title="Open the task">{t.task_key}</button>;
+  if (canConvert && t.status !== 'solved') return <button type="button" className="btn xs" onClick={(e) => { e.stopPropagation(); onConvert(); }}>Convert to Task</button>;
+  return <span className="muted">—</span>;
 }
 
 // The requester's view of the conversation: request, public replies and changes. Never internal notes.

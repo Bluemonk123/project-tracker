@@ -377,6 +377,13 @@ test('convert a ticket into a task: linked, files carried over, solved when the 
   assert.equal(wp.subject, 'Export is slow');
   assert.match(wp.description, /Takes 5 minutes/);
   assert.equal(wp.status_id, newStatus.id);
+  // the ticket lists show the task it became
+  const raisedRow = (await admin.get('/tickets-raised')).data.rows.find(x => x.ticket_no === raised);
+  assert.equal(raisedRow.task_id, wp.id);
+  assert.equal(raisedRow.task_key, wp.key);
+  assert.equal((await admin.get('/tickets-raised')).data.can_convert, true);
+  const boardRow = (await admin.get('/ticket-board?view=unsolved')).data.rows.find(x => x.ticket_no === raised);
+  if (boardRow) assert.equal(boardRow.task_key, wp.key);
   const t = get('SELECT * FROM tickets WHERE ticket_no = ?', raised);
   assert.equal(t.wp_id, wp.id);
   assert.ok(all('SELECT body FROM ticket_messages WHERE ticket_id = ?', t.id).some(m => m.body === `Converted to task ${wp.key}`));

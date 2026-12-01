@@ -7,6 +7,9 @@ import Icon from '../../components/Icon.jsx';
 import { Loading, ErrorBox, Empty, Popover, Modal, Field, UserSelect } from '../../components/ui.jsx';
 import { STATUS, PRIORITY, TYPE_LABEL, TicketStatus, TicketPriority, SlaBadge, fmtShort, fmtLocal, FilePicker, toForm, EmailToTicket } from './common.jsx';
 import TicketScreen from './TicketScreen.jsx';
+import ConvertTicketModal from './ConvertTicketModal.jsx';
+import { TaskCell } from './TicketsRaised.jsx';
+import { useTaskPanel } from '../../components/TaskPanel.jsx';
 
 const CARDS = [
   ['total', 'Total'], ['solved', 'Solved'], ['unsolved', 'Unsolved'], ['unassigned', 'Unassigned'], ['breached', 'SLA breached'],
@@ -19,6 +22,8 @@ export default function TicketBoard() {
   const params = { view: sp.get('view') || undefined, card: sp.get('card') || undefined, group: sp.get('group') || undefined, priority: sp.get('priority') || undefined, status: sp.get('status') || undefined };
   const { data, error, loading, reload } = useLoad(() => api.get('/ticket-board' + qs(params)), [sp.toString().replace(/(^|&)ticket=\d+/, '')]);
   const [newOpen, setNewOpen] = useState(false);
+  const [converting, setConverting] = useState(null);
+  const taskPanel = useTaskPanel(() => reload());
   const open = sp.get('ticket');
   const setParam = (changes) => {
     const next = new URLSearchParams(sp);
@@ -95,13 +100,14 @@ export default function TicketBoard() {
             <div className="table-wrap tk-table-wrap">
               <table className="table tk-table">
                 <thead><tr>
-                  <th>Status</th><th>Subject</th><th>Requester</th><th>Created</th><th>Updated</th><th>Group</th><th>Assignee</th><th>Priority</th><th>SLA</th><th>Age</th>
+                  <th>Status</th><th>Task ID</th><th>Subject</th><th>Requester</th><th>Created</th><th>Updated</th><th>Group</th><th>Assignee</th><th>Priority</th><th>SLA</th><th>Age</th>
                 </tr></thead>
                 <tbody>
                   {data.rows.map(t => (
                     <tr key={t.id} className={String(t.ticket_no) === open ? 'selected' : ''} tabIndex={0} style={{ cursor: 'pointer' }}
                       onClick={() => setParam({ ticket: t.ticket_no })} onKeyDown={(e) => { if (e.key === 'Enter') setParam({ ticket: t.ticket_no }); }}>
                       <td><TicketStatus status={t.status} /></td>
+                      <td className="small nowrap"><TaskCell t={t} canConvert={data.can.convert} onOpen={taskPanel.open} onConvert={() => setConverting(t)} /></td>
                       <td className="subject">
                         <div className="ellipsis"><span className="xs muted">#{t.ticket_no}</span> <b>{t.subject_display}</b></div>
                         <div className="xs muted ellipsis">{t.preview}</div>
@@ -131,6 +137,8 @@ export default function TicketBoard() {
         </div>
       )}
       {newOpen && <NewTicketModal groups={data.active_groups} onClose={() => setNewOpen(false)} onCreated={(no) => { setNewOpen(false); reload(); setParam({ ticket: no }); }} />}
+      {converting && <ConvertTicketModal ticket={converting} onClose={() => setConverting(null)} onCreated={() => { setConverting(null); reload(); }} />}
+      {taskPanel.panel}
     </div>
   );
 }

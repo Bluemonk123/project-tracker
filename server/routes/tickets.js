@@ -511,9 +511,11 @@ r.post('/ticket-board/tickets', async (req, res) => {
 
 // --- Dashboard
 const BASE_SELECT = `SELECT t.*, a.name AS assignee_name, ru.name AS requester_name,
+  tw.id AS task_id, twp.identifier || '-' || tw.number AS task_key,
   (SELECT m.body FROM ticket_messages m WHERE m.ticket_id = t.id AND m.author_type <> 'system' AND m.body <> ''
    ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body
-  FROM tickets t LEFT JOIN users a ON a.id = t.assignee_id LEFT JOIN users ru ON ru.id = t.requester_user_id`;
+  FROM tickets t LEFT JOIN users a ON a.id = t.assignee_id LEFT JOIN users ru ON ru.id = t.requester_user_id
+  LEFT JOIN work_packages tw ON tw.id = t.wp_id LEFT JOIN projects twp ON twp.id = tw.project_id`;
 
 export const VIEWS = [
   { key: 'mine', label: 'Your unsolved tickets', test: (t, me) => t.assignee_id === me && t.status !== 'solved' },
@@ -555,11 +557,11 @@ r.get('/ticket-board', (req, res) => {
   if (view === 'recent_solved') rows.sort((a, b) => String(b.solved_at).localeCompare(String(a.solved_at)));
   const matching = rows.length;
   rows = rows.slice(0, 2000).map(({ feedback, last_body, notes, ...t }) => ({
-    ...t, preview: cut(stripFrom(last_body || feedback).replace(/\s+/g, ' '), 160),
+    ...t, preview: cut(stripFrom(last_body || feedback).replace(/\s+/g, ' '), 160), description: stripFrom(feedback),
   }));
   res.json({
     counts, charts, views, view, card, default_view: defaultView, rows, matching,
-    groups: groups.map(g => g.name), active_groups: groups.filter(g => g.active).map(g => g.name), can: { add: can(req, 'tickets.create'), edit: can(req, 'tickets.edit') },
+    groups: groups.map(g => g.name), active_groups: groups.filter(g => g.active).map(g => g.name), can: { add: can(req, 'tickets.create'), edit: can(req, 'tickets.edit'), convert: can(req, 'tickets.edit') },
   });
 });
 
@@ -904,8 +906,9 @@ r.delete('/tickets/:no', (req, res) => {
 // Requester side: "Tickets Raised" (admins see all; everyone else their own)
 r.get('/tickets-raised', (req, res) => {
   const admin = !!req.user.is_admin;
-  const rows = all(`SELECT t.*, ru.name AS requester_name, a.name AS assignee_name FROM tickets t
+  const rows = all(`SELECT t.*, ru.name AS requester_name, a.name AS assignee_name, tw.id AS task_id, twp.identifier || '-' || tw.number AS task_key FROM tickets t
                     LEFT JOIN users ru ON ru.id = t.requester_user_id LEFT JOIN users a ON a.id = t.assignee_id
+                    LEFT JOIN work_packages tw ON tw.id = t.wp_id LEFT JOIN projects twp ON twp.id = tw.project_id
                     ${admin ? '' : 'WHERE t.requester_user_id = ?'} ORDER BY t.raised_on DESC LIMIT 2000`, ...(admin ? [] : [req.user.id]));
   const files = rows.length ? all(`SELECT id, ticket_id, file_name, mime_type FROM ticket_attachments WHERE message_id IS NULL AND ticket_id IN (${rows.map(x => x.id).join(',')})`) : [];
   const now = Date.now();
@@ -914,10 +917,11 @@ r.get('/tickets-raised', (req, res) => {
     subject_display: displaySubject(t), description: stripFrom(t.feedback), status: t.status, simple_status: t.status === 'solved' ? 'Closed' : 'Open',
     priority: t.priority, age: ageText(t, now), age_days: Math.floor(((t.status === 'solved' && t.solved_at ? Date.parse(t.solved_at) : now) - Date.parse(t.raised_on)) / 86400e3),
     attachments: files.filter(f => f.ticket_id === t.id).map(({ ticket_id, ...f }) => f), mine: t.requester_user_id === req.user.id,
+    task_id: t.task_id || null, task_key: t.task_key || null,
   }));
   const open = out.filter(t => t.status !== 'solved');
   res.json({
-    is_admin: admin, rows: out,
+    is_admin: admin, rows: out, can_convert: can(req, 'tickets.edit'),
     tiles: { total: out.length, open: open.length, closed: out.length - open.length, avg_ageing: open.length ? Math.round(open.reduce((s, t) => s + t.age_days, 0) / open.length * 10) / 10 : 0 },
   });
 });

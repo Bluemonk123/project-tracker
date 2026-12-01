@@ -23,8 +23,13 @@ function dueFrom(cal, days) {
   return null;
 }
 
-export default function ConvertTicketModal({ ticket, column, sprints = [], defaultSprint = null, defaultProject = null, onClose, onCreated }) {
+// column: the Task Board stage it was dropped on; without it (Ticket Board, Tickets Raised) the task starts as New
+// and goes into the current sprint.
+export default function ConvertTicketModal({ ticket, column, sprints: givenSprints, defaultSprint = null, defaultProject = null, onClose, onCreated }) {
   const { meta, projects, activeUsers, toast } = useApp();
+  const [loaded, setLoaded] = useState(null);
+  useEffect(() => { if (!givenSprints) api.get('/sprints').then(setLoaded).catch(() => setLoaded({ sprints: [] })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const sprints = givenSprints || loaded?.sprints || [];
   const writable = projects.filter(p => !p.archived);
   const defPrio = meta.priorities.find(p => p.is_default)?.id || meta.priorities[0]?.id;
   const taskType = meta.types.find(t => t.name === 'Task')?.id || meta.types[0]?.id;
@@ -34,6 +39,7 @@ export default function ConvertTicketModal({ ticket, column, sprints = [], defau
     project_id: defaultProject || writable[0]?.id || '', assignee_id: null, priority_id: defPrio, type_id: taskType, sprint_id: defaultSprint,
   });
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
+  useEffect(() => { if (loaded?.current_id && !defaultSprint) setF(s => (s.sprint_id ? s : { ...s, sprint_id: loaded.current_id })); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const info = useProjectInfo(f.project_id);
   const [cal, setCal] = useState(null);
   useEffect(() => { api.get('/work-calendar').then(setCal).catch(() => {}); }, []);
@@ -49,7 +55,8 @@ export default function ConvertTicketModal({ ticket, column, sprints = [], defau
     if (!f.project_id) { toast('Choose the project.', 'error'); return; }
     setBusy(true);
     try {
-      const wp = await api.post(`/tickets/${ticket.ticket_no}/convert`, { ...f, status_id: column.statuses[0].id, module: f.module || null });
+      const statusId = column?.statuses?.[0]?.id ?? meta.statuses.find(s => s.is_default)?.id ?? meta.statuses[0]?.id;
+      const wp = await api.post(`/tickets/${ticket.ticket_no}/convert`, { ...f, status_id: statusId, module: f.module || null });
       toast(`Ticket #${ticket.ticket_no} is now task ${wp.key || ''}`.trim());
       onCreated(wp);
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }

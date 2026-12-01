@@ -1630,3 +1630,4 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .so-hod-add { margin-left: 4px; vertical-align: middle; }
 .sp-from { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; color: #8a4b00; background: #fdebd3; border: 1px solid #f3c58f; }
 .sprint-picker-group { padding: 8px 10px 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3, #8a94a3); }
+.tk-task-link { font-weight: 600; color: var(--link, #2563eb); white-space: nowrap; }
