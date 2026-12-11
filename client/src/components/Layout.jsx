@@ -122,10 +122,10 @@ export default function Layout() {
         <nav className="nav-group">
           <NavLink to="/" end className="nav-link" title="My page"><Icon name="home" /><span className="nav-text">My page</span></NavLink>
           {showReports && <NavLink to="/overview" className="nav-link" title="Manager overview"><Icon name="chart" /><span className="nav-text">Manager overview</span></NavLink>}
-          {me?.canSeeBoard !== false && <NavLink to="/project-board" className="nav-link" title="Project Board"><Icon name="briefcase" /><span className="nav-text">Project Board</span></NavLink>}
-          {tasks && <NavLink to="/sprint-planning" className="nav-link" title="Sprint Board"><Icon name="flag" /><span className="nav-text">Sprint Board</span></NavLink>}
+          {me?.canSeeBoard !== false && <NavLink to="/project-board" className="nav-link" title="Project Details"><Icon name="briefcase" /><span className="nav-text">Project Details</span></NavLink>}
+          {tasks && <NavLink to="/sprint-planning" className="nav-link" title="Task Board"><Icon name="flag" /><span className="nav-text">Task Board</span></NavLink>}
           {(showReports || me?.is_admin) && <NavLink to="/user-board" className="nav-link" title="User Board"><Icon name="timer" /><span className="nav-text">User Board</span></NavLink>}
-          {tasks && <NavLink to="/board" className="nav-link" title="Task Board"><Icon name="board" /><span className="nav-text">Task Board</span></NavLink>}
+          {tasks && <NavLink to="/board" className="nav-link" title="Sprint Board"><Icon name="board" /><span className="nav-text">Sprint Board</span></NavLink>}
           {can('teams.view') && <NavLink to="/teams" className="nav-link" title="Teams"><Icon name="users" /><span className="nav-text">Teams</span></NavLink>}
           {can('research.view') && <NavLink to="/research" className="nav-link" title="Research"><Icon name="research" /><span className="nav-text">Research</span></NavLink>}
           {can('tickets.view') && <NavLink to="/ticket-board" className="nav-link" title="Ticket Board"><Icon name="ticket" /><span className="nav-text">Ticket Board</span></NavLink>}

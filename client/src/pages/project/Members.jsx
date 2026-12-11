@@ -55,7 +55,7 @@ function AddMembers({ project, onClose, onSaved }) {
         </select>
       </Field>
       {roles.find(r => r.id === roleId)?.description && <p className="small soft" style={{ margin: 0 }}>{roles.find(r => r.id === roleId).description}</p>}
-      <Field label="Occupancy" hint="How much of their time goes to this project. Shown on the Project Board and the Teams page; you can change it per person later.">
+      <Field label="Occupancy" hint="How much of their time goes to this project. Shown on Project Details and the Teams page; you can change it per person later.">
         <OccupancySelect value={occupancy} onChange={setOccupancy} label="Occupancy" />
       </Field>
     </Modal>

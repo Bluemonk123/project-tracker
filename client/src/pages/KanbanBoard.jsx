@@ -396,7 +396,7 @@ export default function KanbanBoard({ project }) {
     <div className={`content wide kb${dense ? ' dense' : ''}`}>
       <div className="kb-head">
         <div className="kb-titlebar">
-        {!project && <h1>Task Board</h1>}
+        {!project && <h1>Sprint Board</h1>}
         <div className="kb-sprint" role="group" aria-label="Sprint">
           <SprintPicker sprints={sprints} value={sprintId} currentId={sl.data?.current_id}
             onChange={(id) => set({ sprint: id === (sl.data?.current_id || null) ? '' : id ? String(id) : (sl.data?.current_id ? 'all' : '') })} />
@@ -415,7 +415,7 @@ export default function KanbanBoard({ project }) {
           <span className="spacer" />
           {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
           {sprint?.state === 'ended' && sprint.can_end && sprint.open_count > 0 && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {sprint.open_count} unfinished</button>}
-          <Link to="/sprint-planning" className="btn sm" title="Open the Sprint Board"><Icon name="flag" size={14} />Sprint Board</Link>
+          <Link to="/sprint-planning" className="btn sm" title="Open the Task Board"><Icon name="flag" size={14} />Task Board</Link>
         </div>
         </div>
         <div className="kb-filters" role="group" aria-label="Board filters">
@@ -584,7 +584,7 @@ export default function KanbanBoard({ project }) {
           onClose={() => setAdding(null)} onCreated={() => reload()} />
       )}
       <p className="xs muted" style={{ marginTop: 10 }}>
-        {sprintId ? `Shows the tasks in ${sprint?.name || 'the sprint'}.` : 'Shows work whose dates fall in the selected period.'} {addSprint ? `New tasks added here go into ${addSprint.id === sprint?.id ? 'this sprint' : `the current sprint (${addSprint.name})`}.` : 'New tasks added here go to "Not in a sprint" in Sprint Board.'} Drag a card to another column to change its status. <Link to={project ? `/projects/${project.identifier}/work-packages` : '/work-packages'}>Open the full list</Link>
+        {sprintId ? `Shows the tasks in ${sprint?.name || 'the sprint'}.` : 'Shows work whose dates fall in the selected period.'} {addSprint ? `New tasks added here go into ${addSprint.id === sprint?.id ? 'this sprint' : `the current sprint (${addSprint.name})`}.` : 'New tasks added here go to "Not in a sprint" in Task Board.'} Drag a card to another column to change its status. <Link to={project ? `/projects/${project.identifier}/work-packages` : '/work-packages'}>Open the full list</Link>
       </p>
       {taskPanel.panel}
     </div>

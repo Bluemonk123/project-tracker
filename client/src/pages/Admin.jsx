@@ -129,7 +129,7 @@ const PERM_LAYOUT = [
   { scope: 'project', title: 'In projects', sub: 'Applies in every project for everyone with this role, whether or not they are a member of the project.', groups: [
     { name: 'Project', items: [
       ['project.view', 'View project', 'Needed for everything else in a project'],
-      ['board.view', 'Project Board'],
+      ['board.view', 'Project Details'],
       ['project.edit', 'Edit details and status'],
       ['project.brief', 'Edit brief and customer'],
       ['project.documents', 'Upload documents'],
@@ -173,7 +173,7 @@ const PERM_LAYOUT = [
       ['teams.view', 'Teams page'],
       ['research.view', 'Research page', 'Add requirements and notes'],
       ['reports.view', 'Reports', 'Portfolio and workload'],
-      ['board.tickets', 'Tickets column on Task Board'],
+      ['board.tickets', 'Tickets column on Sprint Board'],
     ] },
     { name: 'Ticket Board', items: [
       ['tickets.view', 'Open Ticket Board', 'See all tickets'],
@@ -414,7 +414,7 @@ function EnumModal({ table, row, onClose, onSaved }) {
       {table === 'statuses' && <>
         <label className="check"><input type="checkbox" checked={f.is_closed} onChange={(e) => setF({ ...f, is_closed: e.target.checked })} />Counts as closed (finished or rejected)</label>
         <label className="check"><input type="checkbox" checked={f.is_default} onChange={(e) => setF({ ...f, is_default: e.target.checked })} />Default for new tasks</label>
-        <Field label="Task Board column" hint="Which column of the Task Board shows work in this status. Dragging a card into a column sets it to the first status of that column.">
+        <Field label="Sprint Board column" hint="Which column of the Sprint Board shows work in this status. Dragging a card into a column sets it to the first status of that column.">
           <select value={f.board_column || (f.is_closed ? 'closed' : 'develop')} onChange={(e) => setF({ ...f, board_column: e.target.value })}>
             {Object.entries(BOARD_COLUMN_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>

@@ -377,7 +377,7 @@ export default function SignOff() {
     <div className="content wide">
       <div className="page-head row wrap" style={{ marginBottom: 12 }}>
         <div>
-          <div className="small"><Link to="/project-board">Project Board</Link> /</div>
+          <div className="small"><Link to="/project-board">Project Details</Link> /</div>
           <h1 style={{ margin: 0 }}>Sign-off</h1>
           <p className="small muted" style={{ margin: '4px 0 0' }}>Department-wise UAT sign-off by project: what each department checked, who reviewed it, and the HOD's approval.</p>
         </div>

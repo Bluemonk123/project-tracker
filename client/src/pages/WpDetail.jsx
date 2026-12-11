@@ -376,7 +376,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
         {(() => {
           // anyone who can see the task can change its sprint; an ended sprint is locked (administrators only)
           const locked = !isAdmin && wp.sprint_state === 'ended';
-          const tip = locked ? `${wp.sprint_name} has ended; only an administrator can change the sprint` : 'Sprint (Sprint Board)';
+          const tip = locked ? `${wp.sprint_name} has ended; only an administrator can change the sprint` : 'Sprint (Task Board)';
           return (
             <select className={`wp-head-select wp-sprint-select${wp.sprint_id ? ` ${wp.sprint_state}` : ''}`} value={wp.sprint_id || ''} disabled={locked || !sprintData}
               aria-label="Sprint" title={tip} onChange={(e) => update({ sprint_id: e.target.value ? Number(e.target.value) : null })}>

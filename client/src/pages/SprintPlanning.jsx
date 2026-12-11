@@ -312,7 +312,7 @@ export default function SprintPlanning() {
     <div className="content wide sp-page">
       <div className="page-head row wrap" style={{ marginBottom: 12 }}>
         <div className="sp-head-title">
-          <h1 style={{ margin: 0 }}>Sprint Board</h1>
+          <h1 style={{ margin: 0 }}>Task Board</h1>
           <p className="small muted" style={{ margin: '4px 0 0' }}>All tasks by sprint. Pick tasks into a sprint: select them and add, or drag them onto a sprint.</p>
         </div>
         <div className="sp-head-actions">
@@ -422,7 +422,7 @@ export default function SprintPlanning() {
                     </td>
                     <td>{r.sprint_id
                       ? <span className="sp-stage-pill" style={{ '--sc': r.status_color }} title={r.status_name}>{STAGE_NAME[r.board_column] || r.status_name}</span>
-                      : <span className="sp-unpicked" title={`On the Task Board: ${STAGE_NAME[r.board_column] || r.status_name}`}>Unpicked task</span>}</td>
+                      : <span className="sp-unpicked" title={`On the Sprint Board: ${STAGE_NAME[r.board_column] || r.status_name}`}>Unpicked task</span>}</td>
                     <td>{r.sprint_id ? <span className="sp-sprint-tag ellipsis" title={`${sprintCode(r.sprint_id)} · ${r.sprint_name}`}><span className="sp-code">{sprintCode(r.sprint_id)}</span> {r.sprint_name}</span> : <span className="sp-unpicked soft">Unpicked</span>}</td>
                     <td><Person id={r.assignee_id} name={r.assignee_name} /></td>
                     <td className="hide-sm"><Priority name={r.priority_name} color={r.priority_color} position={r.priority_position} /></td>

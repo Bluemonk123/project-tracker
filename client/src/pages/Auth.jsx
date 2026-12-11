@@ -27,7 +27,7 @@ function Art({ appName }) {
         </div>
         <h1>Your projects, sprints and support in one place.</h1>
         <ul className="auth-points">
-          <li>Sprint Board and Task Board for delivery</li>
+          <li>Task Board and Sprint Board for delivery</li>
           <li>Ticket Board with email-to-ticket{supportEmail ? <> (<b style={{ color: '#fff', fontWeight: 700 }}>{supportEmail}</b>)</> : null}</li>
           <li>Research for requirements and solutions</li>
           <li>Live alerts and team workload</li>

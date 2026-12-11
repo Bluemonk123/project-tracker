@@ -151,7 +151,7 @@ r.get('/work-packages/import/template.xlsx', (req, res) => {
     { title: 'Module', width: 18, note: 'Free text, e.g. Login' },
     { title: 'Problem', width: 48, note: 'What is wrong or what is needed' },
     { title: 'Solution', width: 36 },
-    { title: 'Stage', width: 14, list: STAGES.map(x => x[1]), note: 'Task Board column. Empty: New' },
+    { title: 'Stage', width: 14, list: STAGES.map(x => x[1]), note: 'Sprint Board column. Empty: New' },
     { title: 'Location', width: 16, list: ['On Local', 'On Staging', 'On Production', 'On External'] },
     { title: 'Requested by', width: 20, list: people, strict: false, note: 'Choose a person, or type another name' },
     { title: 'Assignee', width: 20, list: people },

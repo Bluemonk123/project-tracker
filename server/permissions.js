@@ -12,7 +12,7 @@ export const GLOBAL_PERMISSIONS = [
   // pages that are off for everyone until a role allows them (administrators always see them)
   { key: 'teams.view',       group: 'Pages',          label: 'Open the Teams page' },
   { key: 'research.view',    group: 'Pages',          label: 'Open the Research page (and add requirements and notes)' },
-  { key: 'board.tickets',    group: 'Pages',          label: 'See the Tickets column on the Task Board' },
+  { key: 'board.tickets',    group: 'Pages',          label: 'See the Tickets column on the Sprint Board' },
   // Ticket Board (one for the whole company, so in global roles). Who can be ASSIGNED tickets: people with
   // "Work on tickets" who are also in the Support Team (Teams page). Administrators always have all of them.
   { key: 'tickets.view',     group: 'Ticket Board',   label: 'Enable Ticket Board: open it and see all tickets' },
@@ -38,7 +38,7 @@ export const CLIENT_VIEW = ['project.view', 'wp.view', 'board.view'];
 export const PROJECT_PERMISSIONS = [
   { key: 'project.view',      group: 'Project',        label: 'View project' },
   { key: 'project.edit',      group: 'Project',        label: 'Edit project details and status' },
-  { key: 'board.view',        group: 'Project',        label: 'Open the Project Board' },
+  { key: 'board.view',        group: 'Project',        label: 'Open Project Details' },
   { key: 'project.brief',     group: 'Project',        label: 'Edit project brief, customer and customer user roles' },
   { key: 'project.documents', group: 'Project',        label: 'Upload project documents' },
   { key: 'project.members',   group: 'Project',        label: 'Manage project members' },
