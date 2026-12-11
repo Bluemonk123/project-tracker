@@ -249,7 +249,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
   const [subject, setSubject] = useState('');
   const [comment, setComment] = useState('');
   const [modal, setModal] = useState(null);
-  const [tab, setTab] = useState('stages');
+  const [tab, setTab] = useState('comments');
   const { data: cal } = useLoad(() => api.get('/work-calendar'), []);
   const [busy, run] = useAsync();
   useEffect(() => { if (wp) setSubject(wp.subject); }, [wp]);
@@ -296,7 +296,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
   const isMilestone = !!wp.is_milestone;
   const dueOn = meta?.due_dates !== false; // due dates can be switched off
   const prioDays = dueOn ? cal?.priority_days?.[wp.priority_id] || null : null;
-  const curTab = isMilestone && tab === 'stages' ? 'relations' : tab;
+  const curTab = tab;
   const comments = wp.journals;
   // comments (notes on their own) above the tabs; the change history in the side panel
   const isTalk = (j) => { let c = {}; try { c = JSON.parse(j.changes || '{}') || {}; } catch { /* ignore */ } return !!j.notes && !Object.keys(c).length; };
@@ -344,7 +344,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
               );
             })()}
             <span className="spacer" />
-            <button className="btn sm" onClick={toggleWatch} title="Watchers get notified about changes"><Icon name="eye" />{wp.watching ? 'Unwatch' : 'Watch'}</button>
+            <button className="btn sm" onClick={toggleWatch} title={wp.watching ? 'You follow this task and get notified about changes. Click to unfollow.' : 'Follow this task to get notified about changes'}><Icon name="eye" />{wp.watching ? 'Unfollow' : 'Follow'}</button>
             <MoreMenu>
               <button className="menu-item" onClick={() => { navigator.clipboard?.writeText(window.location.href); toast('Link copied'); }}><Icon name="link" size={16} />Copy link</button>
               {can.create && <button className="menu-item" onClick={() => setModal('copy')}><Icon name="copy" size={16} />Duplicate</button>}
@@ -371,19 +371,17 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
             </div>
             <TextSection title="Problem" value={wp.description} canEdit={can.edit} busy={busy} onSave={(v) => update({ description: v })}
               empty={can.edit ? 'No problem described yet. Add details, steps to reproduce or acceptance criteria.' : 'Not described.'} />
-            <TextSection className="solution" title="Solution" value={wp.solution} canEdit={can.edit} busy={busy} onSave={(v) => update({ solution: v })}
-              empty={can.edit ? 'No solution yet. Write how it was solved when it is.' : 'No solution yet.'} />
             <section className={`wp-psol-part plain step${wp.attachments.length ? ' done' : ''}`}>
-              <div className="section-title">Photos, PDF and ZIP files <span className="muted">({wp.attachments.length} of {wp.max_files})</span>
+              <div className="section-title">Proof of solution <span className="muted">({wp.attachments.length} of {wp.max_files})</span>
                 {can.upload && wp.attachments.length < wp.max_files && (
                   <span className="actions">
-                    <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Icon name="paperclip" />Attach files
+                    <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Icon name="paperclip" />Attach proof
                       <input type="file" multiple hidden accept={FILE_ACCEPT} onChange={(e) => { upload([...e.target.files].slice(0, wp.max_files - wp.attachments.length)); e.target.value = ''; }} />
                     </label>
                   </span>
                 )}
               </div>
-              {!wp.attachments.length && <p className="small muted">{can.upload ? `Attach up to ${wp.max_files} photos, PDF or ZIP files.` : 'No files.'}</p>}
+              {!wp.attachments.length && <p className="small muted">{can.upload ? `Attach up to ${wp.max_files} photos, PDF or ZIP files that show the solution.` : 'No proof attached yet.'}</p>}
               {wp.attachments.length > 0 && (
                 <div className="panel">
                   {wp.attachments.map(a => (
@@ -426,42 +424,11 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
             </div>
           )}
 
-          <div className="wp-tabs" role="tablist" aria-label="Stages, relations and child tasks">
-            {!isMilestone && <button type="button" role="tab" aria-selected={curTab === 'stages'} className={curTab === 'stages' ? 'active' : ''} onClick={() => setTab('stages')}>Stages</button>}
-            <button type="button" role="tab" aria-selected={curTab === 'relations'} className={curTab === 'relations' ? 'active' : ''} onClick={() => setTab('relations')}>Relations <span className="muted">({wp.relations.length})</span></button>
-            <button type="button" role="tab" aria-selected={curTab === 'children'} className={curTab === 'children' ? 'active' : ''} onClick={() => setTab('children')}>Child tasks <span className="muted">({wp.children.length})</span></button>
+          <div className="wp-tabs" role="tablist" aria-label="Comments and child tasks">
             <button type="button" role="tab" aria-selected={curTab === 'comments'} className={curTab === 'comments' ? 'active' : ''} onClick={() => setTab('comments')}>Comments <span className="muted">({talk.length})</span></button>
+            <button type="button" role="tab" aria-selected={curTab === 'children'} className={curTab === 'children' ? 'active' : ''} onClick={() => setTab('children')}>Child tasks <span className="muted">({wp.children.length})</span></button>
           </div>
           <div className="wp-tab-body">
-            {curTab === 'stages' && !isMilestone && <>
-              <div className="wp-stage-people">
-                {STAGES.filter(st => st.field).map(st => (
-                  <label key={st.key} className="wp-stage-person"><span className="xs muted">{st.role}</span>
-                    <UserSelect value={wp[`${st.field}_id`]} disabled={!can.edit || !can.assign} placeholder="Nobody" onChange={(v) => update({ [`${st.field}_id`]: v })} />
-                  </label>
-                ))}
-              </div>
-                <div className="section-title">Stages <span className="xs muted" style={{ fontWeight: 400 }}>Moving the task to a stage assigns it to that stage's person</span></div>
-                <StageTracker wp={wp} />
-            </>}
-            {curTab === 'relations' && <>
-              <div className="section-title">Relations
-                {can.edit && <span className="actions"><button className="btn sm ghost" onClick={() => setModal('relation')}><Icon name="link" />Add relation</button></span>}
-              </div>
-              {wp.relations.length ? (
-                <div className="panel">
-                  {wp.relations.map(r => (
-                    <div key={r.id} className="child-row">
-                      <span className="small soft" style={{ width: 96 }}>{REL_LABEL[r.direction][r.type]}</span>
-                      <Link to={`/wp/${r.other_id}`} className="key plain">{r.other_key}</Link>
-                      <span className="ellipsis grow">{r.other_subject}</span>
-                      <StatusPill name={r.other_status} color={r.other_status_color} />
-                      {can.edit && <button className="icon-btn" aria-label="Remove relation" onClick={async () => { await run(() => api.del(`/relations/${r.id}`)); reload(); }}><Icon name="x" /></button>}
-                    </div>
-                  ))}
-                </div>
-              ) : <p className="small muted">Link work that blocks, follows or duplicates this one.</p>}
-            </>}
             {curTab === 'comments' && (
               <div className="wp-comments">
                 {talk.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
@@ -516,6 +483,12 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 <span className="k">Start date</span>
                 <span className="v"><input type="date" value={wp.start_date || ''} disabled={!can.edit} max={wp.due_date || undefined} onChange={(e) => update({ start_date: e.target.value || null })} /></span>
               </>}
+              <span className="k">Last update</span>
+              <span className="v" style={{ paddingLeft: 8 }} title={fmtDateTime(wp.updated_at)}>{fmtDate(wp.updated_at, { year: true })}</span>
+              {wp.is_closed && <>
+                <span className="k">{wp.status_name === 'Rejected' ? 'Rejected date' : 'Closed date'}</span>
+                <span className="v" style={{ paddingLeft: 8 }}>{wp.closed_on ? fmtDate(wp.closed_on, { year: true }) : <span className="muted">—</span>}</span>
+              </>}
               {dueOn && <>
               <span className="k">{isMilestone ? 'Date' : 'Due date'}</span>
               <span className="v">
@@ -536,29 +509,13 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 </span>
               </>}
             </div>
-            <details className="wp-more">
-              <summary className="small soft">Version, category and parent</summary>
-              <div className="attr-list" style={{ marginTop: 8 }}>
-              <span className="k">Version</span>
-              <span className="v">{sel('version_id', (info?.versions || []).filter(v => v.status !== 'closed' || v.id === wp.version_id), { empty: 'None' })}</span>
-              {(info?.categories?.length > 0 || wp.category_id) && <>
-                <span className="k">Category</span>
-                <span className="v">{sel('category_id', info?.categories || [], { empty: 'None' })}</span>
-              </>}
-              <span className="k">Parent</span>
-              <span className="v" style={{ paddingLeft: 8 }}>
-                {can.edit ? <WpSearchSelect projectId={wp.project_id} value={wp.parent_id} excludeId={wp.id} onChange={(v) => update({ parent_id: v })} placeholder="None" />
-                  : wp.parent_id ? <Link to={`/wp/${wp.parent_id}`}>{wp.parent_key}</Link> : <span className="muted">None</span>}
-              </span>
-              </div>
-            </details>
           </div>
           <div className="panel-body wp-side-sep wp-activity">
             <div className="section-title" style={{ marginTop: 0 }}>Activity</div>
             {comments.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
           </div>
           <div className="panel-body wp-side-sep">
-            <div className="small soft" style={{ marginBottom: 6 }}>Watchers</div>
+            <div className="small soft" style={{ marginBottom: 6 }}>Followers</div>
             <div className="row wrap">{wp.watchers.map(w => <Avatar key={w.id} id={w.id} name={w.name} size="sm" />)}{!wp.watchers.length && <span className="small muted">Nobody</span>}</div>
             {wp.time.length > 0 && <>
               <div className="small soft" style={{ margin: '14px 0 6px' }}>Time logged</div>

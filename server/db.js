@@ -683,6 +683,12 @@ function migrate() {
       setSetting('migration_clear_due_dates_v1', '1');
     });
   }
+  // Closed or rejected tasks without a closed date (closed by older imports or status merges) get the day they
+  // were last updated, so the task panel's Closed / Rejected date always has a value.
+  if (!getSetting('migration_closed_on_fill_v1')) {
+    run("UPDATE work_packages SET closed_on = date(updated_at) WHERE closed_on IS NULL AND status_id IN (SELECT id FROM statuses WHERE is_closed = 1)");
+    setSetting('migration_closed_on_fill_v1', '1');
+  }
   // Ticket numbers shortened from 8 digits (10000001…) to 5 (10001…): every ticket keeps its order, and its
   // notifications are rewritten to the new number. Old numbers still open the ticket (see oldTicketNo).
   if (!getSetting('migration_ticket_no_5digit_v1')) {
