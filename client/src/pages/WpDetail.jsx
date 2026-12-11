@@ -312,7 +312,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
       )}
       <div className="wp-layout">
         <div style={{ minWidth: 0 }}>
-          {/* One row: where the task lives (project / Tasks / parents / key), then its type, location and sprint */}
+          {/* One row: where the task lives (project / Tasks / parents / key), then its type and sprint */}
           <div className="row wrap wp-headrow" style={{ marginBottom: 8 }}>
             <div className="breadcrumbs wp-crumbs">
               <Link to={`/projects/${wp.project_identifier}`}><span className="key" style={{ '--pc': wp.project_color }}>{wp.project_name}</span></Link>
@@ -327,11 +327,6 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 {meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
             ) : <TypeLabel name={wp.type_name} color={wp.type_color} />}
-            <select className="wp-head-select" value={wp.location || ''} disabled={!can.edit} aria-label="Location" title="Where the work is"
-              onChange={(e) => update({ location: e.target.value || null })}>
-              <option value="">Location…</option>
-              {Object.entries(LOCATIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
             {(() => {
               // anyone who can see the task can change its sprint; an ended sprint is locked (administrators only)
               const locked = !isAdmin && wp.sprint_state === 'ended';
