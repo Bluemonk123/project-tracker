@@ -51,6 +51,8 @@ const P = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   play: 'M7 4v16l13-8z',
   stop: 'M6 6h12v12H6z',
+  pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
+  timer: 'M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16M12 10v4l2.5 1.5M10 2h4',
   megaphone: 'M3 10v4h4l7 5V5L7 10zM17 9a4 4 0 0 1 0 6',
   layers: 'M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5',
   archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',

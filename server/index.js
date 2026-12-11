@@ -25,6 +25,7 @@ import sprintRoutes from './routes/sprints.js';
 import securityRoutes from './routes/security.js';
 import researchRoutes from './routes/research.js';
 import signoffRoutes, { linkSignoffTasks } from './routes/signoff.js';
+import userBoardRoutes from './routes/userboard.js';
 import { syncPublicRoutes, syncLocalRoutes, syncAdminRoutes, writeLocalSyncToken } from './routes/sync.js';
 import { startTimers, cronHandler } from './cron.js';
 import { rememberOrigin } from './notifymail.js';
@@ -104,6 +105,7 @@ export function createApp() {
   api.use(securityRoutes);
   api.use(researchRoutes);
   api.use(signoffRoutes);
+  api.use(userBoardRoutes);
   api.use(syncAdminRoutes);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
   app.use('/api', api);

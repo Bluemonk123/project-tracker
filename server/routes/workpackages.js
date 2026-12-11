@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask } from '../timers.js';
 import { get, all, run, tx } from '../db.js';
 import { need, can, fail, visibleProjectIds, parseList } from '../access.js';
 import { requireText, dateOrNull, intOrNull, numOrNull, notify, mentionedUserIds, todayISO } from '../util.js';
@@ -638,6 +639,7 @@ r.get('/work-packages/:id', (req, res) => {
   const sprint = wp.sprint_id ? get('SELECT * FROM sprints WHERE id = ?', wp.sprint_id) : null;
   res.json({
     ...wp, children, relations, journals, watchers, attachments, links, time, meetings, ancestors, stages, stage_hours, max_files: 5, ticket, sprint_state: sprintState(sprint),
+    timer: timerView(activeTimer(wp.id, req.user.id) || lastTimer(wp.id, req.user.id)),
     can: {
       edit: canEditWp(req, wp), assign: can(req, 'wp.assign', wp.project_id) || can(req, 'wp.edit', wp.project_id),
       delete: can(req, 'wp.delete', wp.project_id), comment: can(req, 'wp.comment', wp.project_id),
@@ -723,6 +725,7 @@ export function updateWp(req, wp, body) {
     if (changes.status_id) {
       const nowClosed = !!get('SELECT is_closed FROM statuses WHERE id = ?', changes.status_id[1])?.is_closed;
       if (nowClosed && !wp.is_closed) run("UPDATE work_packages SET closed_on = date('now') WHERE id = ?", wp.id);
+      if (nowClosed) stopTimersForTask(wp.id); // closing a task stops its work timers and records the hours
       if (!nowClosed && wp.is_closed) run('UPDATE work_packages SET closed_on = NULL WHERE id = ?', wp.id);
     }
     const note = body.notes ? String(body.notes) : null;
@@ -777,6 +780,17 @@ r.patch('/work-packages-bulk', (req, res) => {
   let updated = 0;
   tx(() => { for (const id of ids) { updateWp(req, loadWp(id), changes); updated++; } });
   res.json({ updated });
+});
+
+// Work timer for the signed-in person on this task: { action: 'start' | 'pause' | 'resume' | 'stop' }
+r.post('/work-packages/:id/timer', (req, res) => {
+  const wp = loadWp(req.params.id);
+  if (!can(req, 'time.log', wp.project_id) && !canEditWp(req, wp)) fail(403, 'You need "Log own time" in this project to use the timer.');
+  const action = String(req.body.action || '');
+  if (wp.is_closed && (action === 'start' || action === 'resume')) fail(400, 'This task is closed. Reopen it to start the timer.');
+  const fn = { start: startTimer, pause: pauseTimer, resume: resumeTimer, stop: stopTimer }[action] || fail(400, 'Unknown timer action.');
+  tx(() => fn(wp, req.user.id));
+  res.json({ timer: timerView(activeTimer(wp.id, req.user.id) || lastTimer(wp.id, req.user.id)) });
 });
 
 r.delete('/work-packages/:id', (req, res) => {

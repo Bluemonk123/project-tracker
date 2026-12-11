@@ -612,3 +612,21 @@ CREATE TABLE IF NOT EXISTS project_security_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_security_log ON project_security_log(project_id, code);
+
+-- Work timers on tasks (Start / Pause / Resume / Stop), one per person per task at a time.
+CREATE TABLE IF NOT EXISTS wp_timers (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  wp_id          INTEGER NOT NULL REFERENCES work_packages(id) ON DELETE CASCADE,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  state          TEXT NOT NULL DEFAULT 'running',   -- running | paused | stopped
+  started_at     TEXT NOT NULL,                      -- ISO time the timer was first started
+  run_started_at TEXT,                               -- when the current running stretch began
+  seconds        INTEGER NOT NULL DEFAULT 0,         -- worked seconds before the current stretch
+  stopped_at     TEXT,
+  hours          REAL,
+  time_entry_id  INTEGER,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_wp_timers_wp ON wp_timers(wp_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_wp_timers_user ON wp_timers(user_id, started_at);

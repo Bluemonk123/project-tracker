@@ -1418,3 +1418,41 @@ test('a sprint that ends by its date sends unfinished tasks back to Not in a spr
   returnLeftovers();
   assert.equal((await admin.get(`/work-packages/${a.id}`)).data.sprint_id, sp.id);
 });
+
+test('work timer: start, pause, resume, stop records hours; closing the task stops a running timer; User Board shows it', async () => {
+  const { run } = await import('../db.js');
+  const p = (await admin.post('/projects', { name: 'Timers', identifier: 'TIME' })).data;
+  const meta = (await admin.get('/meta')).data;
+  const closed = meta.statuses.find(s => s.name === 'Closed').id;
+  const me = (await admin.get('/auth/me')).data.user;
+  const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'timed work', assignee_id: me.id })).data;
+  let r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' });
+  assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.timer.state, 'running');
+  r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'pause' });
+  assert.equal(r.data.timer.state, 'paused');
+  // pretend 90 minutes were worked before the pause
+  run("UPDATE wp_timers SET seconds = 5400 WHERE wp_id = ?", a.id);
+  r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'resume' });
+  assert.equal(r.data.timer.state, 'running');
+  r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'stop' });
+  assert.equal(r.data.timer.state, 'stopped'); assert.ok(r.data.timer.stopped_at);
+  let wp = (await admin.get(`/work-packages/${a.id}`)).data;
+  assert.equal(wp.spent_hours, 1.5, 'stopped timer is logged as time spent');
+  assert.equal(wp.timer.state, 'stopped');
+  // a running timer stops when the task is closed
+  await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' });
+  run("UPDATE wp_timers SET seconds = 1800 WHERE wp_id = ? AND state = 'running'", a.id);
+  run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date().toISOString(), a.id);
+  await admin.patch(`/work-packages/${a.id}`, { status_id: closed });
+  wp = (await admin.get(`/work-packages/${a.id}`)).data;
+  assert.equal(wp.timer.state, 'stopped'); assert.equal(wp.spent_hours, 2);
+  assert.equal((await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' })).status, 400, 'no timer on a closed task');
+  // User Board for today
+  const ub = (await admin.get('/user-board')).data;
+  const row = ub.users.find(u => u.id === me.id);
+  assert.ok(row.assigned >= 1); assert.ok(row.closed >= 1); assert.ok(row.hours >= 2); assert.equal(row.utilization, row.hours, 'single day = hours that day');
+  assert.ok(ub.sessions.filter(s => s.wp_id === a.id && s.kind === 'timer').length === 2);
+  assert.equal((await dev.get('/user-board')).status, 403);
+  assert.equal((await admin.put(`/user-board/capacity/${me.id}`, { daily_hours: 7.5 })).status, 200);
+  assert.equal((await admin.get('/user-board')).data.users.find(u => u.id === me.id).capacity, 7.5);
+});

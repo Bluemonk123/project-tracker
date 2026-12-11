@@ -1696,3 +1696,45 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .wp-preview { display: grid; place-items: center; background: var(--sunken); border-radius: 8px; min-height: 200px; }
 .wp-preview img { max-width: 100%; max-height: 70vh; object-fit: contain; display: block; }
+
+/* Work timer at the top of the task's status card */
+.wp-timer { display: flex; align-items: center; gap: 12px; justify-content: space-between; border-bottom: 1px solid var(--line); background: var(--sunken); border-radius: var(--radius, 10px) var(--radius, 10px) 0 0; }
+.wp-timer.running { background: color-mix(in srgb, var(--ok, #2D7F14) 10%, var(--surface)); }
+.wp-timer.paused { background: color-mix(in srgb, #E8840C 10%, var(--surface)); }
+.wp-timer-info { display: flex; flex-direction: column; min-width: 0; }
+.wp-timer-clock { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 700; letter-spacing: .02em; color: var(--ink); }
+.wp-timer-clock.idle { color: var(--ink-3); }
+.wp-timer.running .wp-timer-clock { color: #2D7F14; }
+.wp-timer.paused .wp-timer-clock { color: #B25F00; }
+.wp-timer-btns { display: flex; gap: 6px; flex-shrink: 0; }
+.btn.danger-ghost { color: var(--danger, #B42318); }
+
+/* User Board */
+.ub-filters { gap: 10px; margin-bottom: 16px; align-items: center; }
+.ub-presets { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.ub-presets .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: var(--fs-sm); color: var(--ink-2); cursor: pointer; }
+.ub-presets .chip.active { border-color: var(--brand-orange); color: var(--ink); background: color-mix(in srgb, var(--brand-orange) 12%, var(--surface)); font-weight: 600; }
+.ub-row { cursor: pointer; }
+.ub-row:hover td { background: var(--sunken); }
+.ub-row.selected td { background: color-mix(in srgb, var(--brand-orange) 10%, var(--surface)); }
+.ub-cap { width: 72px; text-align: right; padding: 4px 6px; }
+.ub-util { display: flex; justify-content: flex-end; gap: 6px; align-items: baseline; }
+.ub-bar { height: 4px; border-radius: 2px; background: var(--line); margin: 4px 0 2px auto; width: 110px; overflow: hidden; }
+.ub-bar span { display: block; height: 100%; background: #2D7F14; }
+.ub-bar span.over { background: var(--danger); }
+.ub-live { font-weight: 650; font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; }
+.ub-live.running { color: #2D7F14; background: #E3F2DC; }
+.ub-live.paused { color: #B25F00; background: #FDE9C8; }
+
+.ub-sess { min-width: 240px; }
+.ub-sess-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 8px; }
+.ub-sess-top > :last-child { text-align: right; }
+.ub-sess-h { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); white-space: nowrap; }
+.ub-inf { font-size: 16px; line-height: 1; color: var(--ink-2); }
+.ub-sess-bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 5px; overflow: hidden; }
+.ub-sess-bar span { display: block; height: 100%; border-radius: 3px; background: #3B6EA8; transition: width 1s linear; }
+.ub-sess.running .ub-sess-bar span { background: repeating-linear-gradient(45deg, #2D7F14 0 8px, #3f9a22 8px 16px); background-size: 22px 22px; animation: ub-move 1s linear infinite; }
+.ub-sess.paused .ub-sess-bar span { background: #E8840C; }
+.ub-sess.manual .ub-sess-bar span { background: #8A94A6; }
+@keyframes ub-move { from { background-position: 0 0; } to { background-position: 22px 0; } }
+@media (prefers-reduced-motion: reduce) { .ub-sess.running .ub-sess-bar span { animation: none; } }

@@ -64,6 +64,56 @@ const FIELD_LABELS = {
 };
 
 // The five board stages. Design, Develop and Testing each have their own person and time activity.
+// Work timer for the signed-in person on this task, at the top of the status card. One button at a time:
+// Start → Pause → Resume (→ Pause …); Stop records the start / stop time and the hours, and logs them as time spent.
+// Closing the task stops it too.
+const hms = (secs) => { const s = Math.max(0, Math.floor(secs)); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+const stamp = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+function WorkTimer({ wp, onChanged }) {
+  const { toast } = useApp();
+  const [t, setT] = useState(wp.timer);
+  const [busy, setBusy] = useState(false);
+  const [, tick] = useState(0);
+  useEffect(() => { setT(wp.timer); }, [wp.timer]);
+  const running = t?.state === 'running';
+  const paused = t?.state === 'paused';
+  useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
+  const secs = t ? t.seconds + (running && t.run_started_at ? (Date.now() - Date.parse(t.run_started_at)) / 1000 : 0) : 0;
+  const act = async (action) => {
+    setBusy(true);
+    try {
+      const r = await api.post(`/work-packages/${wp.id}/timer`, { action });
+      setT(r.timer);
+      if (action === 'stop') { toast(`Timer stopped: ${r.timer?.seconds ? (r.timer.seconds / 3600).toFixed(2) : '0'} h recorded`); onChanged?.(); }
+    } catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
+  };
+  const active = running || paused;
+  const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
+  return (
+    <div className={`panel-body wp-timer${running ? ' running' : paused ? ' paused' : ''}`}>
+      <div className="wp-timer-info">
+        {active ? <>
+          <span className="wp-timer-clock" aria-live="off">{hms(secs)}</span>
+          <span className="xs soft">{running ? 'Running' : 'Paused'} · started {stamp(t.started_at)}</span>
+        </> : t?.state === 'stopped' ? <>
+          <span className="wp-timer-clock done">{(t.seconds / 3600).toFixed(2)} h</span>
+          <span className="xs soft" title="Your last timer on this task">{stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
+        </> : <>
+          <span className="wp-timer-clock idle">00:00:00</span>
+          <span className="xs soft">Start the timer when you begin work</span>
+        </>}
+      </div>
+      <div className="wp-timer-btns">
+        {!(wp.is_closed && !active) && (
+          <button type="button" className={`btn sm ${main[0] === 'pause' ? '' : 'primary'}`} disabled={busy} onClick={() => act(main[0])}><Icon name={main[2]} size={14} />{main[1]}</button>
+        )}
+        {active && <button type="button" className="btn sm icon danger-ghost" disabled={busy} onClick={() => act('stop')} title="Stop and record the hours" aria-label="Stop timer"><Icon name="stop" size={14} /></button>}
+      </div>
+    </div>
+  );
+}
+
 // Image files open in a preview window; others download or open in a new tab.
 const isImage = (a) => /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.content_type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.filename || '');
 
@@ -462,6 +512,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
         </div>
 
         <aside className="panel wp-side">
+          {can.log_time && !isMilestone && <WorkTimer wp={wp} onChanged={reload} />}
           <div className="panel-body">
             <div className="attr-list">
               <span className="k">Status</span>

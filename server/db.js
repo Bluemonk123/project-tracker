@@ -550,6 +550,8 @@ function migrate() {
   //  - people with a global role that had permissions (e.g. Manager) get a role with the same permissions and,
   //    if it had project permissions, "Sees all projects"
   if (!all('PRAGMA table_info(users)').some(c => c.name === 'role_ids')) db.exec('ALTER TABLE users ADD COLUMN role_ids TEXT');
+  // daily capacity in hours for the User Board (empty = the working calendar's hours per day)
+  if (!all('PRAGMA table_info(users)').some(c => c.name === 'daily_hours')) db.exec('ALTER TABLE users ADD COLUMN daily_hours REAL');
   if (!all('PRAGMA table_info(users)').some(c => c.name === 'all_projects')) db.exec('ALTER TABLE users ADD COLUMN all_projects INTEGER NOT NULL DEFAULT 0');
   if (!getSetting('migration_single_roles_v1')) {
     if (get('SELECT 1 AS x FROM users LIMIT 1')) { try { backupNow('before-roles-change'); } catch { /* backup folder not ready */ } }

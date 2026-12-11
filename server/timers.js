@@ -1,0 +1,70 @@
+// Work timers on tasks: Start → Pause / Resume → Stop. Each person has their own timer per task; starting one pauses
+// any other running timer of theirs. Stopping (or the task reaching a closed status) records the start and stop time
+// and the worked hours, and logs those hours as time spent on the task (so Spent and the User Board include them).
+import { get, all, run } from './db.js';
+
+const nowIso = () => new Date().toISOString();
+const localDay = (iso) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// seconds worked so far: the finished segments plus the running one
+export const elapsed = (t, at = Date.now()) => t.seconds + (t.state === 'running' && t.run_started_at ? Math.max(0, Math.round((at - Date.parse(t.run_started_at)) / 1000)) : 0);
+
+export const activeTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE wp_id = ? AND user_id = ? AND state IN ('running','paused') ORDER BY id DESC LIMIT 1", wpId, userId);
+// the last finished timer, shown when no timer is running (its start / stop dates and hours)
+export const lastTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE wp_id = ? AND user_id = ? AND state = 'stopped' ORDER BY id DESC LIMIT 1", wpId, userId);
+
+export const timerView = (t) => (t ? { id: t.id, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: elapsed(t), run_started_at: t.state === 'running' ? t.run_started_at : null } : null);
+
+function pause(t) {
+  if (t.state !== 'running') return;
+  run("UPDATE wp_timers SET state = 'paused', seconds = ?, run_started_at = NULL WHERE id = ?", elapsed(t), t.id);
+}
+
+export function startTimer(wp, userId) {
+  if (activeTimer(wp.id, userId)) return resumeTimer(wp, userId);
+  for (const t of all("SELECT * FROM wp_timers WHERE user_id = ? AND state = 'running'", userId)) pause(t);
+  const at = nowIso();
+  run("INSERT INTO wp_timers(wp_id, user_id, project_id, state, started_at, run_started_at, seconds) VALUES(?,?,?,'running',?,?,0)", wp.id, userId, wp.project_id, at, at);
+}
+
+export function pauseTimer(wp, userId) {
+  const t = activeTimer(wp.id, userId);
+  if (t) pause(t);
+}
+
+export function resumeTimer(wp, userId) {
+  const t = activeTimer(wp.id, userId);
+  if (!t || t.state === 'running') return;
+  for (const o of all("SELECT * FROM wp_timers WHERE user_id = ? AND state = 'running'", userId)) pause(o);
+  run("UPDATE wp_timers SET state = 'running', run_started_at = ? WHERE id = ?", nowIso(), t.id);
+}
+
+// Finish a timer: record stop time and hours, and log the hours (in pieces of at most 24 h) as time on the task.
+export function finishTimer(t, comment = 'Work timer') {
+  const secs = elapsed(t);
+  const at = nowIso();
+  const hours = Math.round((secs / 3600) * 100) / 100;
+  let entryId = null;
+  if (hours >= 0.01) {
+    let left = hours;
+    while (left > 0) {
+      const h = Math.min(24, Math.round(left * 100) / 100);
+      entryId = run('INSERT INTO time_entries(project_id, wp_id, user_id, spent_on, hours, activity, comment) VALUES(?,?,?,?,?,?,?)',
+        t.project_id, t.wp_id, t.user_id, localDay(t.started_at), h, 'Development', comment).id;
+      left = Math.round((left - h) * 100) / 100;
+    }
+  }
+  run("UPDATE wp_timers SET state = 'stopped', seconds = ?, run_started_at = NULL, stopped_at = ?, hours = ?, time_entry_id = ? WHERE id = ?", secs, at, hours, entryId, t.id);
+}
+
+export function stopTimer(wp, userId) {
+  const t = activeTimer(wp.id, userId);
+  if (t) finishTimer(t);
+}
+
+// The task reached a closed status: every running or paused timer on it stops and is recorded.
+export function stopTimersForTask(wpId) {
+  for (const t of all("SELECT * FROM wp_timers WHERE wp_id = ? AND state IN ('running','paused')", wpId)) finishTimer(t, 'Work timer (task closed)');
+}
