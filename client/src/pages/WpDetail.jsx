@@ -310,14 +310,16 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)"><Icon name="x" size={18} /></button>
         </div>
       )}
-      <div className="breadcrumbs">
-        <Link to={`/projects/${wp.project_identifier}`}><span className="key" style={{ '--pc': wp.project_color }}>{wp.project_name}</span></Link>
-        <span>/</span><Link to={`/projects/${wp.project_identifier}/work-packages`}>Tasks</Link>
-        {wp.ancestors.map(a => <span key={a.id} className="row" style={{ gap: 6 }}><span>/</span><Link to={`/wp/${a.id}`} title={a.subject}>{a.key}</Link></span>)}
-      </div>
       <div className="wp-layout">
         <div style={{ minWidth: 0 }}>
-          <div className="row" style={{ marginBottom: 8 }}>
+          {/* One row: where the task lives (project / Tasks / parents / key), then its type, location and sprint */}
+          <div className="row wrap wp-headrow" style={{ marginBottom: 8 }}>
+            <div className="breadcrumbs wp-crumbs">
+              <Link to={`/projects/${wp.project_identifier}`}><span className="key" style={{ '--pc': wp.project_color }}>{wp.project_name}</span></Link>
+              <span>/</span><Link to={`/projects/${wp.project_identifier}/work-packages`}>Tasks</Link>
+              {wp.ancestors.map(a => <span key={a.id} className="row" style={{ gap: 6 }}><span>/</span><Link to={`/wp/${a.id}`} title={a.subject}>{a.key}</Link></span>)}
+              <span>/</span>
+            </div>
             <Key k={wp.key} color={wp.project_color} />
             {can.edit ? (
               <select value={wp.type_id} onChange={(e) => update({ type_id: Number(e.target.value) })} aria-label="Type"
