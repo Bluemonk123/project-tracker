@@ -539,7 +539,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
               </>}
               <span className="k">Last update</span>
               <span className="v" style={{ paddingLeft: 8 }} title={fmtDateTime(wp.updated_at)}>{fmtDate(wp.updated_at, { year: true })}</span>
-              {wp.is_closed && <>
+              {!!wp.is_closed && <>
                 <span className="k">{wp.status_name === 'Rejected' ? 'Rejected date' : 'Closed date'}</span>
                 <span className="v" style={{ paddingLeft: 8 }}>{wp.closed_on ? fmtDate(wp.closed_on, { year: true }) : <span className="muted">—</span>}</span>
               </>}
@@ -551,7 +551,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
               </span>
               {wp.due_date && <><span className="k" /><span className="v" style={{ paddingLeft: 8 }}><Due date={wp.due_date} closed={wp.is_closed} /></span></>}
               </>}
-              {!isMilestone && prioDays && <><span className="k" /><span className="v xs muted" style={{ paddingLeft: 8 }}>{wp.priority_name.split(' ')[0]} = {prioDays} working day{prioDays === 1 ? '' : 's'}; changing the priority sets the due date again</span></>}
+              {!isMilestone && !!prioDays && <><span className="k" /><span className="v xs muted" style={{ paddingLeft: 8 }}>{wp.priority_name.split(' ')[0]} = {prioDays} working day{prioDays === 1 ? '' : 's'}; changing the priority sets the due date again</span></>}
               {!isMilestone && <>
                 <span className="k">Estimated</span>
                 <span className="v"><input type="number" min="0" step="0.5" defaultValue={wp.estimated_hours ?? ''} key={`e${wp.estimated_hours}`} disabled={!can.edit} placeholder="hours"
