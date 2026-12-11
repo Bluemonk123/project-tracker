@@ -119,7 +119,7 @@ export default function UserBoard() {
     <div className="content">
       <div className="page-head">
         <div>
-          <div className="small"><Link to="/sprint-planning">Task Board</Link> /</div>
+          <div className="small"><Link to="/board">Sprint Board</Link> /</div>
           <h1>User Board</h1>
           <p className="soft small" style={{ margin: 0 }}>Who worked on what and for how long. Tasks count when something was done to them in the chosen time; hours come from work timers and logged time.</p>
         </div>

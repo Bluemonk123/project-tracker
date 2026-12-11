@@ -275,7 +275,7 @@ function TicketCard({ t, draggable, onDragStart, onDragEnd, dragging, canOpen, o
 }
 
 export default function KanbanBoard({ project }) {
-  const { activeUsers, projects, user, meta } = useApp();
+  const { activeUsers, projects, user, meta, can } = useApp();
   const [sp, setSp] = useSearchParams();
   const def = thisWeek();
   const from = sp.get('from') || def.from;
@@ -416,6 +416,7 @@ export default function KanbanBoard({ project }) {
           {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
           {sprint?.state === 'ended' && sprint.can_end && sprint.open_count > 0 && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {sprint.open_count} unfinished</button>}
           <Link to="/sprint-planning" className="btn sm" title="Open the Task Board"><Icon name="flag" size={14} />Task Board</Link>
+          {(can('reports.view') || user?.is_admin) && <Link to="/user-board" className="btn sm" title="Who worked on what and for how long"><Icon name="timer" size={14} />User Board</Link>}
         </div>
         </div>
         <div className="kb-filters" role="group" aria-label="Board filters">
