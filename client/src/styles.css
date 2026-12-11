@@ -1683,7 +1683,9 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .pb-stageflow { padding: 12px 16px; border-bottom: 1px solid var(--line); }
 
 /* Task header: breadcrumb, key, type, location and sprint on one line */
-.wp-headrow { gap: 8px; row-gap: 6px; flex-wrap: nowrap; }
+.wp-headrow { gap: 8px; row-gap: 6px; flex-wrap: nowrap; margin-bottom: 12px; }
+.wp-embedded .wp-headrow { position: sticky; top: 0; z-index: 3; background: var(--paper); padding: 10px 0; margin-top: -10px; }
+.wp-headrow select[aria-label="Type"] { field-sizing: content; padding-right: 26px; }
 .wp-headrow > * { flex-shrink: 0; }
 .wp-headrow .wp-sprint-select { flex: 0 1 auto; min-width: 120px; max-width: 280px; text-overflow: ellipsis; }
 @media (max-width: 640px) { .wp-headrow { flex-wrap: wrap; } }
