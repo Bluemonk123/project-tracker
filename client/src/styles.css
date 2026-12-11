@@ -1688,3 +1688,9 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-headrow .wp-sprint-select { flex: 0 1 auto; min-width: 120px; max-width: 280px; text-overflow: ellipsis; }
 @media (max-width: 640px) { .wp-headrow { flex-wrap: wrap; } }
 .wp-headrow .wp-crumbs { margin: 0; padding: 0; display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
+
+/* Image attachments: small thumbnail in the list, large in the preview window */
+.wp-thumb { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--sunken); cursor: zoom-in; flex-shrink: 0; }
+.wp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wp-preview { display: grid; place-items: center; background: var(--sunken); border-radius: 8px; min-height: 200px; }
+.wp-preview img { max-width: 100%; max-height: 70vh; object-fit: contain; display: block; }

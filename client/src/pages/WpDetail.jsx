@@ -64,6 +64,9 @@ const FIELD_LABELS = {
 };
 
 // The five board stages. Design, Develop and Testing each have their own person and time activity.
+// Image files open in a preview window; others download or open in a new tab.
+const isImage = (a) => /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.content_type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.filename || '');
+
 export const LOCATIONS = { local: 'On Local', staging: 'On Staging', production: 'On Production', external: 'On External' };
 export const STAGES = [
   { key: 'new', name: 'New', color: '#8FD9C4' },
@@ -250,6 +253,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
   const [comment, setComment] = useState('');
   const [modal, setModal] = useState(null);
   const [tab, setTab] = useState('comments');
+  const [preview, setPreview] = useState(null); // an image attachment shown large
   const { data: cal } = useLoad(() => api.get('/work-calendar'), []);
   const [busy, run] = useAsync();
   useEffect(() => { if (wp) setSubject(wp.subject); }, [wp]);
@@ -383,8 +387,14 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 <div className="panel">
                   {wp.attachments.map(a => (
                     <div key={a.id} className="child-row">
-                      <Icon name="paperclip" size={15} />
-                      <a href={`/api/attachments/${a.id}/download?inline=1`} target="_blank" rel="noreferrer" className="ellipsis grow">{a.filename}</a>
+                      {isImage(a) ? (
+                        <button type="button" className="wp-thumb" onClick={() => setPreview(a)} title={`Preview ${a.filename}`} aria-label={`Preview ${a.filename}`}>
+                          <img src={`/api/attachments/${a.id}/download?inline=1`} alt="" loading="lazy" />
+                        </button>
+                      ) : <Icon name="paperclip" size={15} />}
+                      {isImage(a)
+                        ? <button type="button" className="link-btn ellipsis grow" style={{ textAlign: 'left' }} onClick={() => setPreview(a)}>{a.filename}</button>
+                        : <a href={`/api/attachments/${a.id}/download?inline=1`} target="_blank" rel="noreferrer" className="ellipsis grow">{a.filename}</a>}
                       <span className="xs muted">{fmtSize(a.size)}, {a.uploaded_by_name}, {timeAgo(a.created_at)}</span>
                       <a className="icon-btn" href={`/api/attachments/${a.id}/download`} aria-label="Download"><Icon name="download" /></a>
                       {(a.uploaded_by === user.id || can.edit) && <button className="icon-btn" aria-label="Delete file" onClick={async () => {
@@ -529,6 +539,21 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
       {modal === 'child' && <NewWpModal projectId={wp.project_id} title={`New child of ${wp.key}`} defaults={{ parent_id: wp.id, version_id: wp.version_id || '' }} onClose={() => setModal(null)} onCreated={() => reload()} />}
       {modal === 'copy' && <NewWpModal projectId={wp.project_id} title={`Duplicate ${wp.key}`} onClose={() => setModal(null)}
         defaults={{ type_id: wp.type_id, subject: `${wp.subject} (copy)`, description: wp.description || '', priority_id: wp.priority_id, assignee_id: wp.assignee_id, responsible_id: wp.responsible_id, designer_id: wp.designer_id, developer_id: wp.developer_id, tester_id: wp.tester_id, parent_id: wp.parent_id, version_id: wp.version_id || '', start_date: wp.start_date || '', due_date: wp.due_date || '', estimated_hours: wp.estimated_hours ?? '' }} />}
+      {preview && (() => {
+        const imgs = wp.attachments.filter(isImage);
+        const i = Math.max(0, imgs.findIndex(x => x.id === preview.id));
+        const go = (d) => setPreview(imgs[(i + d + imgs.length) % imgs.length]);
+        return (
+          <Modal title={preview.filename} wide onClose={() => setPreview(null)} footer={<>
+            {imgs.length > 1 && <><button type="button" className="btn" onClick={() => go(-1)}><Icon name="chevronLeft" />Previous</button><span className="xs muted">{i + 1} of {imgs.length}</span><button type="button" className="btn" onClick={() => go(1)}>Next<Icon name="chevronRight" /></button></>}
+            <span className="spacer" />
+            <a className="btn" href={`/api/attachments/${preview.id}/download`}><Icon name="download" />Download</a>
+            <button type="button" className="btn primary" onClick={() => setPreview(null)}>Close</button>
+          </>}>
+            <div className="wp-preview"><img src={`/api/attachments/${preview.id}/download?inline=1`} alt={preview.filename} /></div>
+          </Modal>
+        );
+      })()}
       {modal === 'relation' && <AddRelation wp={wp} onDone={reload} onClose={() => setModal(null)} />}
       {modal === 'move' && <MoveModal wp={wp} onClose={() => setModal(null)} onDone={(r) => { setData(null); nav(`/wp/${r.id}`); reload(); }} />}
       {modal === 'time' && <LogTimeModal wp={wp} onClose={() => setModal(null)} onSaved={reload} />}
