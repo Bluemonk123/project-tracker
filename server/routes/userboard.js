@@ -13,16 +13,17 @@ import { elapsed } from '../timers.js';
 
 const r = Router();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const canSee = (req) => req.user.is_admin || can(req, 'reports.view');
+// Everyone who can open the Sprint Board (can see tasks in at least one project); they see only the projects they can see.
+const canSee = (req) => req.user.is_admin || can(req, 'reports.view') || visibleProjectIds(req, 'wp.view').length > 0;
 const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 r.get('/user-board', (req, res) => {
-  if (!canSee(req)) fail(403, 'You need a role with "View portfolio and workload reports".');
+  if (!canSee(req)) fail(403, 'You need "View tasks" in at least one project to open the User Board.');
   let from = DAY.test(req.query.from || '') ? req.query.from : todayISO();
   let to = DAY.test(req.query.to || '') ? req.query.to : from;
   if (to < from) [from, to] = [to, from];
   const single = from === to;
-  const ids = visibleProjectIds(req, 'project.view');
+  const ids = req.user.is_admin || can(req, 'reports.view') ? visibleProjectIds(req, 'project.view') : visibleProjectIds(req, 'wp.view');
   const hoursPerDay = calendar().hours_per_day;
   const roleNames = new Map(all('SELECT id, name FROM roles').map(x => [x.id, x.name]));
   const users = all("SELECT id, name, job_title, role_ids, daily_hours, global_role_id FROM users WHERE status = 'active' ORDER BY name COLLATE NOCASE");

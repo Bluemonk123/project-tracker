@@ -1,7 +1,7 @@
 // User Board: for a day or a date range, each person's tasks (assigned / closed / pending, counted from what happened
 // to tasks in that time), their daily capacity and the hours they used; below, the work behind those hours.
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import BoardSwitch from '../components/BoardSwitch.jsx';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import { Loading, ErrorBox, Empty, Person, StatusPill, Modal } from '../components/ui.jsx';
@@ -118,11 +118,11 @@ export default function UserBoard() {
   return (
     <div className="content">
       <div className="page-head">
-        <div>
-          <div className="small"><Link to="/board">Sprint Board</Link> /</div>
+        <div className="grow">
           <h1>User Board</h1>
           <p className="soft small" style={{ margin: 0 }}>Who worked on what and for how long. Tasks count when something was done to them in the chosen time; hours come from work timers and logged time.</p>
         </div>
+        <BoardSwitch current="user" />
       </div>
       <div className="row wrap ub-filters">
         <label className="row small soft" style={{ gap: 6 }}>From <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value || today)} /></label>

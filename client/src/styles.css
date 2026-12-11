@@ -1743,3 +1743,6 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .ub-count:hover:not(:disabled) { background: var(--sunken); }
 .ub-count:disabled { color: var(--ink-3); text-decoration: none; cursor: default; font-weight: 400; }
 .ub-runs { display: flex; flex-direction: column; gap: 10px; }
+
+.board-switch { flex-shrink: 0; }
+.board-switch button.active { background: var(--accent); color: #fff; font-weight: 650; box-shadow: 0 1px 2px rgba(0,0,0,.12); }

@@ -1452,7 +1452,8 @@ test('work timer: start, pause, resume, stop records hours; closing the task sto
   const row = ub.users.find(u => u.id === me.id);
   assert.ok(row.assigned >= 1); assert.ok(row.closed >= 1); assert.ok(row.hours >= 2); assert.equal(row.utilization, row.hours, 'single day = hours that day');
   assert.ok(ub.sessions.filter(s => s.wp_id === a.id && s.kind === 'timer').length === 2);
-  assert.equal((await dev.get('/user-board')).status, 403);
+  assert.equal((await dev.get('/user-board')).status, 200, 'anyone who can see tasks opens it');
+  assert.notEqual((await outsider.get('/user-board')).status, 200, 'not without any project');
   assert.equal((await admin.put(`/user-board/capacity/${me.id}`, { daily_hours: 7.5 })).status, 200);
   assert.equal((await admin.get('/user-board')).data.users.find(u => u.id === me.id).capacity, 7.5);
 });
