@@ -1,4 +1,4 @@
-// Copy the live data to the staging copy on the office computer (sync-from-production.bat).
+// Copy the live data to the staging copy on the office computer (Project Tracker.bat, option 2).
 //
 // On PRODUCTION an administrator creates a "sync key" (Administration → Backups → Copy live data to staging); only its
 // SHA-256 is stored, it can be replaced or switched off at any time. With that key the script downloads the same full

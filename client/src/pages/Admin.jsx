@@ -472,7 +472,7 @@ const HOURS = [1, 2, 4, 6, 12, 24];
 const KEEP = [7, 14, 30, 60, 90, 365];
 
 // Copies into a folder on this computer: a OneDrive / Google Drive / Dropbox folder syncs them to other computers.
-// Copy live data to staging: a key for sync-from-production.bat on the office computer
+// Copy live data to staging: a key for Project Tracker.bat (Copy live data) on the office computer
 function SyncKey() {
   const { data, reload } = useLoad(() => api.get('/admin/sync-key'), []);
   const env = useLoad(() => api.get('/health'), []).data?.env;
@@ -487,13 +487,13 @@ function SyncKey() {
   const off = async () => { if (await confirmDialog({ message: 'Switch off copying the live data? The key stops working.', confirmLabel: 'Switch off', danger: true }) && await run(() => api.del('/admin/sync-key'), 'Switched off')) { setKey(null); reload(); } };
   return (
     <section className="panel">
-      <div className="panel-head"><h3>Copy live data to staging</h3><span className="xs muted">Lets sync-from-production.bat on the office computer copy this site's data (database and files) into the staging copy.</span></div>
+      <div className="panel-head"><h3>Copy live data to staging</h3><span className="xs muted">Lets Project Tracker.bat (option 2, Copy live data) on the office computer copy this site's data (database and files) into the staging copy.</span></div>
       <div className="panel-body stack">
-        {env === 'staging' && <div className="info-box">This is the staging copy: create the key on the <b>live site</b>, then run <code>sync-from-production.bat</code> on this computer.</div>}
+        {env === 'staging' && <div className="info-box">This is the staging copy: create the key on the <b>live site</b>, then open <code>Project Tracker.bat</code> on this computer and choose 2 (Copy live data).</div>}
         <p className="small" style={{ margin: 0 }}>{data.on ? <>On, key created {fmtDateTime(data.created_at)}{data.last_used ? `, last used ${fmtDateTime(data.last_used)}` : ', not used yet'}.</> : 'Off: no key yet.'}</p>
         {key && (
           <div className="info-box">
-            <div className="small" style={{ marginBottom: 6 }}>Copy this key now: it is shown only once. Paste it when sync-from-production.bat asks for it. Keep it private: it can download all the data.</div>
+            <div className="small" style={{ marginBottom: 6 }}>Copy this key now: it is shown only once. Paste it when Project Tracker.bat (Copy live data) asks for it. Keep it private: it can download all the data.</div>
             <div className="row" style={{ gap: 8 }}><code style={{ wordBreak: 'break-all' }}>{key}</code><button type="button" className="btn sm" onClick={() => navigator.clipboard?.writeText(key)}>Copy</button></div>
           </div>
         )}
@@ -527,7 +527,7 @@ function BackupCopy() {
       </div>
       <ErrorBox error={error} />
       <div className="panel-body stack">
-        <p className="small soft" style={{ margin: 0 }}>Every few hours the app saves a copy of the database and the uploaded files into a folder. By default that is the <b>Backup copies</b> folder inside the app's own folder (next to start.bat); you can choose another. A folder on a <b>second drive or a USB drive</b> is safest, because the copies survive if this computer's own disk fails.</p>
+        <p className="small soft" style={{ margin: 0 }}>Every few hours the app saves a copy of the database and the uploaded files into a folder. By default that is the <b>Backup copies</b> folder inside the app's own folder (next to Project Tracker.bat); you can choose another. A folder on a <b>second drive or a USB drive</b> is safest, because the copies survive if this computer's own disk fails.</p>
         <div className="form-grid three">
           <Field label="Folder on this computer" className="span-2" hint={win ? 'Full path, e.g. D:\\Project Tracker Backups. The folder is created if needed.' : 'Full path, e.g. /Volumes/USB/Project Tracker Backups. The folder is created if needed.'}>
             <input type="text" list="pt-copy-dirs" value={v.dir} placeholder="Full path of the folder; leave empty to turn off" onChange={(e) => set('dir', e.target.value)} />

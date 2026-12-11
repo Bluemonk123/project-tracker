@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Project Tracker - macOS / Linux start script.  Run: ./start.sh
+# Project Tracker - macOS / Linux start script.  Run: ./tools/start.sh
 set -e
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 if ! command -v node >/dev/null 2>&1; then
   echo "Node.js is not installed. Install the LTS version (22.13 or newer) from https://nodejs.org and run this again."

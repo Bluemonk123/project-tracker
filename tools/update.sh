@@ -2,7 +2,7 @@
 # Update Project Tracker to the latest version on GitHub, then start it.
 # Your "data" folder (projects, users, files, backups) is never touched.
 set -e
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 APP="$(pwd)"
 PORT="${PORT:-4000}"
 ZIPURL="https://github.com/Bluemonk123/project-tracker/archive/refs/heads/main.zip"
@@ -37,8 +37,8 @@ else
   rsync -a --exclude data --exclude node_modules --exclude .git "$WORK/project-tracker-main/" "$APP/"
   rm -rf "$WORK"
 fi
-chmod +x start.sh update.sh start.command update.command 2>/dev/null || true
+chmod +x tools/start.sh tools/update.sh tools/start.command tools/update.command 2>/dev/null || true
 
 echo "  Updated. Starting Project Tracker; it rebuilds itself if anything changed."
 echo
-exec ./start.sh
+exec ./tools/start.sh

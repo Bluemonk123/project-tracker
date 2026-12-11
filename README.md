@@ -37,11 +37,11 @@ It covers the same ground as OpenProject for day-to-day work:
 
 1. Get **Node.js 22.13 or newer**, either way:
    - **With admin rights:** install the LTS version from <https://nodejs.org> (accept the defaults).
-   - **Without admin rights:** download the portable ZIP from <https://nodejs.org/dist/latest-v24.x/> (the file ending in `-win-x64.zip`) and, after step 2, unzip it **into the app folder** so you have e.g. `ProjectTracker\node-v24.22.1-win-x64\node.exe`. `start.bat` finds and uses it automatically. Nothing is installed on Windows.
+   - **Without admin rights:** download the portable ZIP from <https://nodejs.org/dist/latest-v24.x/> (the file ending in `-win-x64.zip`) and, after step 2, unzip it **into the app folder** so you have e.g. `ProjectTracker\node-v24.22.1-win-x64\node.exe`. `Project Tracker.bat` finds and uses it automatically. Nothing is installed on Windows.
 2. Get this project onto the laptop, either:
    - on GitHub, click **Code → Download ZIP** and unzip it somewhere permanent that you can write to, e.g. `C:\ProjectTracker` or `Documents\ProjectTracker`, **or**
    - with Git: `git clone https://github.com/Bluemonk123/project-tracker.git C:\ProjectTracker`
-3. Open the folder and double-click **`start.bat`** (on Mac/Linux run `./start.sh`).
+3. Open the folder and double-click **`Project Tracker.bat`**, then press **1** (Start staging). On a computer that should not update itself, use **`tools\start.bat`** instead (Mac/Linux: `./tools/start.sh`).
    The first run installs components and builds the interface, which takes a minute or two and needs internet.
 4. A window shows the addresses, for example:
 
@@ -83,7 +83,7 @@ Every sample person signs in with the password `demo12345` (e.g. `priya@office.l
 
 ## Your data and backups
 
-Everything lives in the **`data`** folder next to `start.bat`:
+Everything lives in the **`data`** folder next to `Project Tracker.bat`:
 
 | Path | Contents |
 |---|---|
@@ -98,23 +98,25 @@ Everything lives in the **`data`** folder next to `start.bat`:
 
 ## Updating
 
-**Windows:** close the Project Tracker window and double-click **`update.bat`**. It:
+**Windows (staging, `Project Tracker.bat` option 1):** nothing to do, it installs each new version by itself.
+
+**Windows (`tools\start.bat`):** close the Project Tracker window and double-click **`tools\update.bat`**. It:
 
 1. downloads the latest version from GitHub (no Git or admin rights needed),
 2. saves a copy of your database to `data\backups\before-update`,
 3. replaces the program files while leaving `data`, `node_modules` and a portable `node-v…` folder alone,
 4. starts the app, which reinstalls and rebuilds itself if anything changed.
 
-**Mac:** stop the app, then double-click **`update.command`** (or run `./update.sh` in Terminal). It works the same way: backs up the database, gets the latest version (with Git if the folder is a Git copy, otherwise by ZIP) and starts the app. To just start the app, double-click **`start.command`**.
+**Mac:** stop the app, then double-click **`tools/update.command`** (or run `./tools/update.sh` in Terminal). It works the same way: backs up the database, gets the latest version (with Git if the folder is a Git copy, otherwise by ZIP) and starts the app. To just start the app, double-click **`start.command`**.
 
-**Linux:** `./update.sh`.
+**Linux:** `./tools/update.sh`.
 
-`start.bat` / `start.sh` always check whether the code changed since the last build and rebuild only when needed, so you never have to delete anything by hand. Your data is never overwritten by an update; the database is upgraded automatically on start.
+`tools/start.bat` / `tools/start.sh` always check whether the code changed since the last build and rebuild only when needed, so you never have to delete anything by hand. Your data is never overwritten by an update; the database is upgraded automatically on start.
 
 ## Start automatically when the laptop starts (Windows)
 
 1. Press `Win + R`, type `shell:startup`, press Enter.
-2. Right-click in that folder → **New → Shortcut**, and point it at `start.bat`.
+2. Right-click in that folder → **New → Shortcut**, and point it at `Project Tracker.bat` (or use option 3 in `Project Tracker.bat`, which does this for staging).
 
 The app then starts each time you sign in to Windows.
 
@@ -131,11 +133,11 @@ Set these as environment variables if you need to change the defaults:
 | `CRON_KEY` | (none) | A long random text (16+ characters). Enables `GET /api/cron?key=<CRON_KEY>`, which runs the scheduled jobs that are due: the daily backup, the backup copy and the support-mailbox check. Have the host's Cron Jobs call it every 5 minutes, e.g. `curl -s "https://your-site/api/cron?key=..."` |
 | `TRUST_PROXY` | (off) | Set to `1` when the app runs behind the host's proxy (e.g. Hostinger), so visitors' addresses and HTTPS are seen correctly |
 
-On Windows: `set PORT=8080` then `start.bat`, in the same Command Prompt window.
+On Windows: `set PORT=8080` then `tools\start.bat`, in the same Command Prompt window.
 
 ## Branches: staging and production
 
-- `main`: everyday changes. The office copy (staging) runs with **staging.bat**, which checks GitHub every 30 seconds and installs each new `main` version by itself (database backed up first; `data`, `node_modules` and Node.js never touched). A striped STAGING bar marks it.
+- `main`: everyday changes. The office copy (staging) runs with **`Project Tracker.bat`** (option 1, Start staging; option 2 copies the live data in; option 3 starts it at sign-in), which checks GitHub every 30 seconds and installs each new `main` version by itself (database backed up first; `data`, `node_modules` and Node.js never touched). A striped STAGING bar marks it.
 - `production`: what runs on the live site. Hostinger deploys this branch automatically on every push.
 - Releasing: move `production` to the tested `main` (`git push origin main:production`). Check it went live at `https://<domain>/api/health`: `build.commit` shows the deployed commit.
 

@@ -1,16 +1,15 @@
 @echo off
-REM Project Tracker STAGING - runs the app and keeps it on the newest version from GitHub (main). Double-click to run.
-REM Use this instead of start.bat on the testing computer. Close the window to stop.
+REM Project Tracker - Windows start script. Double-click to run.
 setlocal
-cd /d "%~dp0"
-title Project Tracker - STAGING
+cd /d "%~dp0.."
+title Project Tracker
 
 REM Use a portable Node.js if one was unzipped into this folder (no admin rights needed),
 REM e.g. ProjectTracker\node\node.exe or ProjectTracker\node-v24.11.0-win-x64\node.exe
 set "PORTABLE_NODE="
-if exist "%~dp0node\node.exe" set "PORTABLE_NODE=%~dp0node"
+if exist "%CD%\node\node.exe" set "PORTABLE_NODE=%CD%\node"
 if not defined PORTABLE_NODE (
-  for /d %%D in ("%~dp0node-v*-win-x64") do if exist "%%~fD\node.exe" set "PORTABLE_NODE=%%~fD"
+  for /d %%D in ("%CD%\node-v*-win-x64") do if exist "%%~fD\node.exe" set "PORTABLE_NODE=%%~fD"
 )
 if defined PORTABLE_NODE (
   set "PATH=%PORTABLE_NODE%;%PATH%"
@@ -27,8 +26,8 @@ if errorlevel 1 (
   echo  Without admin rights: download the Windows ZIP from
   echo    https://nodejs.org/dist/latest-v24.x/   ^(the file ending in -win-x64.zip^)
   echo  and unzip it INTO this folder, so that this file exists:
-  echo    %~dp0node-v...-win-x64\node.exe
-  echo  Then run start.bat again.
+  echo    %CD%\node-v...-win-x64\node.exe
+  echo  Then run tools\start.bat again.
   echo.
   pause
   exit /b 1
@@ -43,7 +42,21 @@ if errorlevel 1 (
   exit /b 1
 )
 
-:run
-node scripts\staging-runner.js
-if errorlevel 3 if not errorlevel 4 goto run
+node scripts\check.js need-install
+if errorlevel 1 (
+  echo Installing components. This takes a minute the first time...
+  call npm install --no-audit --no-fund
+  if errorlevel 1 ( echo npm install failed. Check the internet connection and try again. & pause & exit /b 1 )
+  node scripts\check.js stamp-install
+)
+
+node scripts\check.js need-build
+if errorlevel 1 (
+  echo Building the web interface...
+  call npm run build
+  if errorlevel 1 ( echo Build failed. & pause & exit /b 1 )
+  node scripts\check.js stamp-build
+)
+
+call npm start
 pause

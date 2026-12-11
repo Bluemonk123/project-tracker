@@ -1,5 +1,5 @@
 // Copy the live data (database and uploaded files) from production into the staging copy on this computer.
-// Run with sync-from-production.bat while staging (staging.bat) is running. The code needs no copying: staging
+// Run with "Project Tracker.bat" (option 2, Copy live data) while staging (option 1) is running. The code needs no copying: staging
 // already runs the newest code from GitHub (main), which is what goes to production next.
 //
 // First run: asks for the production address and the sync key (Administration → Backups → Copy live data to staging,
@@ -57,9 +57,9 @@ async function download(s, out) {
 async function load(zipFile) {
   let token = '';
   try { token = fs.readFileSync(path.join(DATA, '.sync-local-token'), 'utf8').trim(); } catch { /* none */ }
-  if (!token) throw new Error('Staging is not running (or is an older version). Start staging.bat, wait until it says it is running, then run this again.');
+  if (!token) throw new Error('Staging is not running (or is an older version). Start staging (Project Tracker.bat, option 1), wait until it says it is running, then run this again.');
   let health;
-  try { health = await fetch(`${LOCAL}/api/health`); } catch { throw new Error(`Staging is not running at ${LOCAL}. Start staging.bat first.`); }
+  try { health = await fetch(`${LOCAL}/api/health`); } catch { throw new Error(`Staging is not running at ${LOCAL}. Open Project Tracker.bat and choose 1 (Start staging) first.`); }
   const h = await health.json();
   if (h.env !== 'staging') throw new Error('The app on this computer is not the staging copy, so it will not be overwritten.');
   const csrf = (health.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).find(c => c.startsWith('pt_csrf='))?.slice('pt_csrf='.length);
@@ -88,6 +88,6 @@ try {
   } finally { fs.rmSync(tmp, { force: true }); }
 } catch (e) {
   say(`\n Not copied: ${e.message}\n`);
-  if (/Wrong sync key|switched off/.test(e.message)) say(' Create a new sync key on the live site, then run: sync-from-production.bat --reset\n');
+  if (/Wrong sync key|switched off/.test(e.message)) say(' Create a new sync key on the live site, then open Project Tracker.bat, choose 2 (Copy live data) and answer N to enter the new key\n');
   process.exitCode = 1;
 }

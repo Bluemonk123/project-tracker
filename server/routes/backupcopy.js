@@ -12,7 +12,7 @@ import zlib from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
 import { db, getSetting, setSetting, BACKUP_DIR, UPLOAD_DIR, ROOT_DIR } from '../db.js';
 
-// Default: a "Backup copies" folder inside the app's own folder, next to start.bat.
+// Default: a "Backup copies" folder inside the app's own folder, next to Project Tracker.bat.
 export const DEFAULT_DIR = path.join(ROOT_DIR, 'Backup copies');
 import { fail } from '../access.js';
 

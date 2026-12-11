@@ -2,9 +2,9 @@
 REM Update Project Tracker to the latest version on GitHub. Double-click to run.
 REM Your "data" folder (projects, users, files, backups) and portable Node.js are never touched.
 setlocal EnableExtensions
-cd /d "%~dp0"
+cd /d "%~dp0.."
 title Project Tracker - update
-set "APP=%~dp0"
+set "APP=%CD%\"
 set "APPDIR=%APP:~0,-1%"
 set "ZIPURL=https://github.com/Bluemonk123/project-tracker/archive/refs/heads/main.zip"
 set "WORK=%TEMP%\project-tracker-update"
@@ -20,7 +20,7 @@ if not errorlevel 1 (
   curl.exe -s -o nul -m 3 http://localhost:%PORT%/api/setup-status
   if not errorlevel 1 (
     echo  The app is still running. Close the Project Tracker window first,
-    echo  then double-click update.bat again.
+    echo  then double-click tools\update.bat again.
     echo.
     pause
     exit /b 1
@@ -65,4 +65,4 @@ REM 5. Replace this script last (on one line, so Windows has already read it), c
 echo.
 echo  Update downloaded. Starting Project Tracker; it rebuilds itself on this first start.
 echo.
-copy /y "%SRC%\update.bat" "%~f0" >nul & rmdir /s /q "%WORK%" & start "Project Tracker" "%APP%start.bat" & exit /b 0
+copy /y "%SRC%\tools\update.bat" "%~f0" >nul & rmdir /s /q "%WORK%" & start "Project Tracker" "%APP%tools\start.bat" & exit /b 0

@@ -1,5 +1,5 @@
 // Staging runner (office computer): runs Project Tracker and keeps it on the newest version of GitHub's "main" branch.
-// Started by staging.bat. Every 30 seconds it asks GitHub for the newest commit; when there is a new one it
+// Started by "Project Tracker.bat" (option 1). Every 30 seconds it asks GitHub for the newest commit; when there is a new one it
 // downloads it, backs up the database, stops the app, copies the new files (never data, node_modules or Node.js),
 // installs components / rebuilds when needed and starts the app again. Close the window to stop everything.
 import fs from 'node:fs';
@@ -16,7 +16,7 @@ const POLL_MS = 30_000;
 const DATA = path.join(ROOT, 'data');
 const STATE = path.join(DATA, '.staging-commit');
 const SKIP = /^(data|node_modules|\.git|node|node-v[^/]*)(\/|$)/;
-const RESTART_RUNNER = 3; // staging.bat starts the runner again when it exits with this code
+const RESTART_RUNNER = 3; // Project Tracker.bat starts the runner again when it exits with this code
 const UA = { 'User-Agent': 'project-tracker-staging' };
 const win = process.platform === 'win32';
 
@@ -117,6 +117,33 @@ function prepare(sha) {
   }
 }
 
+// Files that used to sit next to package.json and were replaced by "Project Tracker.bat" (the start and update
+// scripts for other setups now live in tools/). Downloads only add files, so old copies are removed here; the
+// script that started this runner is left alone until the next start. A sign-in shortcut that pointed at
+// staging.bat is pointed at "Project Tracker.bat" first, so auto-start keeps working.
+const RETIRED = ['staging.bat', 'staging-autostart.bat', 'sync-from-production.bat', 'start.bat', 'update.bat', 'start.sh', 'update.sh', 'start.command', 'update.command'];
+function tidyFolder() {
+  if (!fs.existsSync(path.join(ROOT, 'Project Tracker.bat')) && win) return; // older download: keep what is there
+  const launcher = String(process.env.PT_LAUNCHER || '').toLowerCase();
+  if (win) {
+    const link = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Project Tracker STAGING.lnk');
+    if (process.env.APPDATA && fs.existsSync(link) && fs.existsSync(path.join(ROOT, 'staging.bat'))) {
+      try {
+        const target = path.join(ROOT, 'Project Tracker.bat').replace(/'/g, "''");
+        execFileSync('powershell', ['-NoProfile', '-Command', `$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${link.replace(/'/g, "''")}'); $s.TargetPath='${target}'; $s.Arguments='staging'; $s.WorkingDirectory='${ROOT.replace(/'/g, "''")}'; $s.WindowStyle=7; $s.Save()`], { stdio: 'ignore' });
+        log('Auto-start now opens "Project Tracker.bat".');
+      } catch (e) { log(`Could not update the auto-start shortcut: ${e.message}`); return; }
+    }
+  }
+  const gone = [];
+  for (const f of RETIRED) {
+    if (f.toLowerCase() === launcher || (!launcher && f === 'staging.bat')) continue; // started by the old staging.bat: keep it this time
+    const p = path.join(ROOT, f);
+    if (fs.existsSync(p)) { try { fs.rmSync(p); gone.push(f); } catch { /* in use: next time */ } }
+  }
+  if (gone.length) log(`Tidied the folder: removed ${gone.join(', ')} (use "Project Tracker.bat"; other setups are in tools).`);
+}
+
 async function update(sha) {
   log(`New version ${sha.slice(0, 7)} on GitHub. Downloading...`);
   const entries = unzipBuffer(await download(sha));
@@ -143,6 +170,7 @@ async function update(sha) {
   prepare(sha);
   fs.mkdirSync(DATA, { recursive: true });
   fs.writeFileSync(STATE, sha);
+  try { tidyFolder(); } catch (e) { log(`Tidying the folder failed: ${e.message}`); }
   if (runnerChanged) { log('The staging runner itself was updated; restarting it.'); process.exit(RESTART_RUNNER); }
   log(`Now running ${sha.slice(0, 7)}.`);
   startApp(sha);
@@ -165,6 +193,7 @@ async function tick() {
 console.log(`\n  Project Tracker STAGING: follows GitHub ${REPO} (${BRANCH}) and updates itself.\n  Keep this window open. Close it to stop the app.\n`);
 log(`Staging started (installed version ${readState().slice(0, 7) || "none"}).`);
 try { prepare(readState()); } catch (e) { log(e.message); }
+try { tidyFolder(); } catch (e) { log(`Tidying the folder failed: ${e.message}`); }
 startApp();
 setTimeout(tick, 3000);
 setInterval(tick, POLL_MS);
