@@ -32,7 +32,7 @@ r.get('/user-board', (req, res) => {
   // Tasks with something done to them in the range (created, changed, commented, time logged or timed),
   // and who they were assigned to: the current assignee, or anyone a change in the range assigned them to.
   const active = all(`
-    SELECT wp.id, wp.assignee_id, wp.closed_on, s.is_closed FROM work_packages wp JOIN statuses s ON s.id = wp.status_id
+    SELECT wp.id, wp.assignee_id, CASE WHEN s.is_closed = 1 THEN COALESCE(wp.closed_on, date(wp.updated_at)) END AS closed_on, s.is_closed FROM work_packages wp JOIN statuses s ON s.id = wp.status_id
     WHERE wp.project_id IN (${ph}) AND (
       date(wp.created_at) BETWEEN ? AND ?
       OR EXISTS (SELECT 1 FROM journals j WHERE j.wp_id = wp.id AND date(j.created_at) BETWEEN ? AND ?)
@@ -43,7 +43,9 @@ r.get('/user-board', (req, res) => {
     JOIN work_packages wp ON wp.id = j.wp_id WHERE wp.project_id IN (${ph}) AND j.changes LIKE '%"assignee_id"%' AND date(j.created_at) BETWEEN ? AND ?`, ...ids, from, to);
   const byWp = new Map(active.map(w => [w.id, w]));
   const assigned = new Map(); // user id → Set of task ids
-  const add = (uid, wpId) => { if (!uid) return; if (!assigned.has(uid)) assigned.set(uid, new Set()); assigned.get(uid).add(wpId); };
+  // a task already closed before the range began is finished work, not part of this time
+  const closedBefore = (w) => w.is_closed && w.closed_on && w.closed_on < from;
+  const add = (uid, wpId) => { if (!uid || closedBefore(byWp.get(wpId))) return; if (!assigned.has(uid)) assigned.set(uid, new Set()); assigned.get(uid).add(wpId); };
   for (const w of active) add(w.assignee_id, w.id);
   for (const x of reassigned) if (byWp.has(x.wp_id)) add(x.uid, x.wp_id);
 
@@ -57,14 +59,15 @@ r.get('/user-board', (req, res) => {
 
   const rows = users.map(u => {
     const set = assigned.get(u.id) || new Set();
-    const closed = [...set].filter(id => { const w = byWp.get(id); return w?.is_closed && w.closed_on && w.closed_on >= from && w.closed_on <= to; }).length;
+    const closedIds = [...set].filter(id => { const w = byWp.get(id); return w?.is_closed && w.closed_on && w.closed_on >= from && w.closed_on <= to; });
+    const closed = closedIds.length;
     const days = hours.get(u.id) || new Map();
     const total = [...days.values()].reduce((s, h) => s + h, 0);
     const worked = [...days.values()].filter(h => h > 0).length;
     const roles = [...new Set([...parseList(u.role_ids).map(Number), u.global_role_id].filter(Boolean).map(id => roleNames.get(id)).filter(Boolean))];
     return {
       id: u.id, name: u.name, job_title: u.job_title, roles,
-      assigned: set.size, closed, pending: set.size - closed,
+      assigned: set.size, closed, pending: set.size - closed, task_ids: [...set], closed_ids: closedIds,
       daily_hours: u.daily_hours ?? null, capacity: u.daily_hours ?? hoursPerDay,
       hours: Math.round(total * 100) / 100, days_worked: worked,
       utilization: Math.round((single ? total : (worked ? total / worked : 0)) * 100) / 100,
@@ -89,7 +92,15 @@ r.get('/user-board', (req, res) => {
     ORDER BY te.spent_on DESC, te.id DESC LIMIT 2000`, ...ids, from, to)
     .map(e => ({ kind: 'manual', ...e, state: 'logged', start: e.spent_on, stop: null }));
   const sessions = [...timers, ...manual].sort((a, b) => String(b.start).localeCompare(String(a.start)));
-  res.json({ from, to, single, hours_per_day: hoursPerDay, users: rows, sessions, can_edit_capacity: !!(req.user.is_admin || can(req, 'admin.users')) });
+  // details of every task the tables mention (also those with no time yet), for the person's work window
+  const wanted = [...new Set([...rows.flatMap(u => u.task_ids), ...sessions.map(x => x.wp_id)])];
+  const tasks = {};
+  for (let i = 0; i < wanted.length; i += 500) {
+    const chunk = wanted.slice(i, i + 500);
+    for (const t of all(`SELECT ${taskCols} FROM work_packages wp JOIN projects p ON p.id = wp.project_id JOIN statuses s ON s.id = wp.status_id
+      LEFT JOIN users a ON a.id = wp.assignee_id WHERE wp.id IN (${chunk.map(() => '?').join(',')})`, ...chunk)) tasks[t.wp_id] = t;
+  }
+  res.json({ from, to, single, hours_per_day: hoursPerDay, users: rows, sessions, tasks, can_edit_capacity: !!(req.user.is_admin || can(req, 'admin.users')) });
 });
 
 r.put('/user-board/capacity/:userId', (req, res) => {

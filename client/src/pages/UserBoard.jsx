@@ -1,11 +1,11 @@
 // User Board: for a day or a date range, each person's tasks (assigned / closed / pending, counted from what happened
 // to tasks in that time), their daily capacity and the hours they used; below, the work behind those hours.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
-import { Loading, ErrorBox, Empty, Person, StatusPill } from '../components/ui.jsx';
+import { Loading, ErrorBox, Empty, Person, StatusPill, Modal } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
-import { TaskLink } from '../components/TaskPanel.jsx';
+import { useOpenTask } from '../components/TaskPanel.jsx';
 import { fmtDate } from '../lib/format.js';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -43,23 +43,76 @@ function SessionBar({ s }) {
   );
 }
 
+// Work and hours for one person (or everyone): their tasks — all, or only the assigned / closed / pending ones counted
+// above — with the time worked on each (one bar per timer run or logged entry).
+const FILTERS = [['all', 'All'], ['assigned', 'Assigned'], ['closed', 'Closed'], ['pending', 'Pending']];
+function WorkModal({ data, work, setWork, onClose }) {
+  const openTask = useOpenTask();
+  const u = data.users.find(x => x.id === work.user) || null;
+  const mine = data.sessions.filter(x => !u || x.user_id === u.id);
+  const byTask = new Map();
+  for (const x of mine) { if (!byTask.has(x.wp_id)) byTask.set(x.wp_id, []); byTask.get(x.wp_id).push(x); }
+  let ids;
+  if (!u) ids = [...byTask.keys()];
+  else {
+    const closed = new Set(u.closed_ids);
+    ids = work.filter === 'assigned' ? u.task_ids : work.filter === 'closed' ? u.closed_ids : work.filter === 'pending' ? u.task_ids.filter(id => !closed.has(id))
+      : [...new Set([...u.task_ids, ...byTask.keys()])];
+  }
+  const rows = ids.map(id => data.tasks[id]).filter(Boolean);
+  const count = (f) => (f === 'assigned' ? u.assigned : f === 'closed' ? u.closed : f === 'pending' ? u.pending : new Set([...u.task_ids, ...byTask.keys()]).size);
+  return (
+    <Modal wide="xl" title={`Work and hours · ${u ? u.name : 'Everyone'}`} onClose={onClose} footer={<button type="button" className="btn primary" onClick={onClose}>Close</button>}>
+      {u && (
+        <div className="ub-presets" style={{ marginBottom: 12 }}>
+          {FILTERS.map(([k, l]) => <button key={k} type="button" className={`chip${work.filter === k ? ' active' : ''}`} onClick={() => setWork({ ...work, filter: k })}>{l} <span className="muted">{count(k)}</span></button>)}
+        </div>
+      )}
+      {!rows.length ? <Empty small>{u ? 'No tasks here in this time.' : 'No timed or logged work in this time.'}</Empty> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr>
+              <th>Task ID</th><th>Sprint ID</th><th>Task subject</th><th>Requestor</th><th>Assignee</th><th>Assigned</th><th style={{ minWidth: 260 }}>Utilization</th>
+            </tr></thead>
+            <tbody>
+              {rows.map(t => {
+                const runs = byTask.get(t.wp_id) || [];
+                const by = [...new Set(runs.map(x => x.user_id !== t.assignee_id && x.user_name).filter(Boolean))];
+                return (
+                  <tr key={t.wp_id}>
+                    <td className="nowrap"><a href={`/wp/${t.wp_id}`} className="key plain" style={{ '--pc': t.project_color }} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); onClose(); openTask(t.wp_id); }}>{t.wp_key}</a></td>
+                    <td className="small nowrap">{t.sprint_id ? `SPR-${t.sprint_id}` : <span className="muted">—</span>}</td>
+                    <td style={{ minWidth: 200 }}>{t.subject}<div><StatusPill name={t.status_name} color={t.status_color} /></div></td>
+                    <td className="small">{t.requested_by || <span className="muted">—</span>}</td>
+                    <td className="small">{t.assignee_name || <span className="muted">Unassigned</span>}{by.length > 0 && <div className="xs muted">Worked by {by.join(', ')}</div>}</td>
+                    <td className="small nowrap">{when(t.assigned_at)}</td>
+                    <td>{runs.length ? <div className="ub-runs">{runs.map(x => <SessionBar key={`${x.kind}-${x.id}`} s={x} />)}</div> : <span className="xs muted">No time recorded</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export default function UserBoard() {
   const { toast } = useApp();
   const today = shift(0);
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState('');
-  const [person, setPerson] = useState(null); // a user id: the work table shows only their work
+  const [work, setWork] = useState(null); // { user: id | null, filter: 'all' | 'assigned' | 'closed' | 'pending' } — the Work and hours window
   const range = { from, to: to || from };
   const { data, loading, error, reload } = useLoad(() => api.get('/user-board' + qs(range)), [range.from, range.to]);
   const presets = [['Today', today, ''], ['Yesterday', shift(-1), ''], ['This week', weekStart(), today], ['This month', monthStart(), today]];
-  const sessions = useMemo(() => (data?.sessions || []).filter(s => !person || s.user_id === person), [data, person]);
   const saveCapacity = async (u, v) => {
     const h = v === '' ? null : Number(v);
     if (h === u.daily_hours) return;
     try { await api.put(`/user-board/capacity/${u.id}`, { daily_hours: h }); toast(`Daily capacity saved for ${u.name}`); reload(); } catch (e) { toast(e.message, 'error'); }
   };
   const single = range.from === range.to;
-  const selected = data?.users.find(u => u.id === person);
 
   return (
     <div className="content">
@@ -80,7 +133,7 @@ export default function UserBoard() {
       <ErrorBox error={error} />
       {loading && !data ? <Loading /> : data && <>
         <section className="panel">
-          <div className="panel-head"><h3>People <span className="xs muted" style={{ fontWeight: 400 }}>{single ? fmtDate(range.from, { year: true }) : `${fmtDate(range.from)} – ${fmtDate(range.to, { year: true })}`}</span></h3></div>
+          <div className="panel-head"><div className="actions" style={{ order: 2 }}><button type="button" className="btn sm" onClick={() => setWork({ user: null, filter: 'all' })}><Icon name="timer" size={14} />All work and hours</button></div><h3>People <span className="xs muted" style={{ fontWeight: 400 }}>{single ? fmtDate(range.from, { year: true }) : `${fmtDate(range.from)} – ${fmtDate(range.to, { year: true })}`}</span></h3></div>
           {!data.users.length ? <Empty small>No task activity or hours in this time.</Empty> : (
             <div className="table-wrap">
               <table className="table ub-table">
@@ -92,12 +145,12 @@ export default function UserBoard() {
                   {data.users.map(u => {
                     const pct = u.capacity ? Math.round((u.utilization / u.capacity) * 100) : 0;
                     return (
-                      <tr key={u.id} className={`ub-row${person === u.id ? ' selected' : ''}`} onClick={() => setPerson(p => (p === u.id ? null : u.id))} title="Show this person's work below">
+                      <tr key={u.id} className={`ub-row${work?.user === u.id ? ' selected' : ''}`} onClick={() => setWork({ user: u.id, filter: 'all' })} title={`Open ${u.name}'s work and hours`}>
                         <td><Person id={u.id} name={u.name} />{u.job_title && <div className="xs muted" style={{ paddingLeft: 29 }}>{u.job_title}</div>}</td>
                         <td className="small">{u.roles.length ? u.roles.join(', ') : <span className="muted">—</span>}</td>
-                        <td className="num">{u.assigned}</td>
-                        <td className="num">{u.closed}</td>
-                        <td className="num">{u.pending}</td>
+                        <td className="num"><button type="button" className="ub-count" disabled={!u.assigned} onClick={(e) => { e.stopPropagation(); setWork({ user: u.id, filter: 'assigned' }); }} title={`Show ${u.name}'s assigned tasks`}>{u.assigned}</button></td>
+                        <td className="num"><button type="button" className="ub-count" disabled={!u.closed} onClick={(e) => { e.stopPropagation(); setWork({ user: u.id, filter: 'closed' }); }} title={`Show ${u.name}'s closed tasks`}>{u.closed}</button></td>
+                        <td className="num"><button type="button" className="ub-count" disabled={!u.pending} onClick={(e) => { e.stopPropagation(); setWork({ user: u.id, filter: 'pending' }); }} title={`Show ${u.name}'s pending tasks`}>{u.pending}</button></td>
                         <td className="num" onClick={(e) => data.can_edit_capacity && e.stopPropagation()}>
                           {data.can_edit_capacity
                             ? <input type="number" className="ub-cap" min="0" max="24" step="0.5" defaultValue={u.daily_hours ?? ''} key={`${u.id}-${u.daily_hours}`} placeholder={String(data.hours_per_day)}
@@ -118,35 +171,7 @@ export default function UserBoard() {
           )}
         </section>
 
-        <section className="panel" style={{ marginTop: 20 }}>
-          <div className="panel-head">
-            <h3>Work and hours {selected && <span className="xs muted" style={{ fontWeight: 400 }}>· {selected.name}</span>}</h3>
-            {selected && <div className="actions"><button type="button" className="btn sm ghost" onClick={() => setPerson(null)}><Icon name="x" size={14} />Everyone</button></div>}
-          </div>
-          {!sessions.length ? <Empty small>No timed or logged work in this time.</Empty> : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr>
-                  <th>Task ID</th><th>Sprint ID</th><th>Task subject</th><th>Requestor</th><th>Assignee</th><th>Task assigned</th>
-                  <th style={{ minWidth: 260 }}>Utilization</th>
-                </tr></thead>
-                <tbody>
-                  {sessions.map(s => (
-                    <tr key={`${s.kind}-${s.id}`}>
-                      <td className="nowrap"><TaskLink id={s.wp_id} className="key plain" style={{ '--pc': s.project_color }}>{s.wp_key}</TaskLink></td>
-                      <td className="small nowrap">{s.sprint_id ? `SPR-${s.sprint_id}` : <span className="muted">—</span>}</td>
-                      <td style={{ minWidth: 200 }}>{s.subject}<div><StatusPill name={s.status_name} color={s.status_color} /></div></td>
-                      <td className="small">{s.requested_by || <span className="muted">—</span>}</td>
-                      <td className="small">{s.assignee_name || <span className="muted">Unassigned</span>}{s.user_id !== s.assignee_id && <div className="xs muted">Worked by {s.user_name}</div>}</td>
-                      <td className="small nowrap">{when(s.assigned_at)}</td>
-                      <td><SessionBar s={s} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        {work && <WorkModal data={data} work={work} setWork={setWork} onClose={() => setWork(null)} />}
       </>}
     </div>
   );

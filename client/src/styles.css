@@ -1738,3 +1738,8 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .ub-sess.manual .ub-sess-bar span { background: #8A94A6; }
 @keyframes ub-move { from { background-position: 0 0; } to { background-position: 22px 0; } }
 @media (prefers-reduced-motion: reduce) { .ub-sess.running .ub-sess-bar span { animation: none; } }
+
+.ub-count { border: 0; background: none; padding: 2px 8px; border-radius: 6px; font: inherit; color: var(--link, #1F5FAD); font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.ub-count:hover:not(:disabled) { background: var(--sunken); }
+.ub-count:disabled { color: var(--ink-3); text-decoration: none; cursor: default; font-weight: 400; }
+.ub-runs { display: flex; flex-direction: column; gap: 10px; }
