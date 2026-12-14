@@ -126,6 +126,7 @@ export default function Layout() {
           {tasks && <NavLink to="/sprint-planning" className="nav-link" title="Task Board"><Icon name="flag" /><span className="nav-text">Task Board</span></NavLink>}
           {tasks && <NavLink to="/board" className="nav-link" title="Sprint Board"><Icon name="board" /><span className="nav-text">Sprint Board</span></NavLink>}
           {can('teams.view') && <NavLink to="/teams" className="nav-link" title="Teams"><Icon name="users" /><span className="nav-text">Teams</span></NavLink>}
+          {can('timelines.view') && <NavLink to="/timelines" className="nav-link" title="Timelines"><Icon name="gantt" /><span className="nav-text">Timelines</span></NavLink>}
           {can('research.view') && <NavLink to="/research" className="nav-link" title="Research"><Icon name="research" /><span className="nav-text">Research</span></NavLink>}
           {can('tickets.view') && <NavLink to="/ticket-board" className="nav-link" title="Ticket Board"><Icon name="ticket" /><span className="nav-text">Ticket Board</span></NavLink>}
           <NavLink to="/tickets-raised" className="nav-link" title="Tickets Raised"><Icon name="inbox" /><span className="nav-text">Tickets Raised</span></NavLink>

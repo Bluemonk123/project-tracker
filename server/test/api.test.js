@@ -1457,3 +1457,19 @@ test('work timer: start, pause, resume, stop records hours; closing the task sto
   assert.equal((await admin.put(`/user-board/capacity/${me.id}`, { daily_hours: 7.5 })).status, 200);
   assert.equal((await admin.get('/user-board')).data.users.find(u => u.id === me.id).capacity, 7.5);
 });
+
+test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
+  assert.equal((await dev.get('/timelines')).status, 403, 'off by default');
+  const p = (await admin.post('/projects', { name: 'Timeline P', identifier: 'TLP' })).data;
+  const me = (await admin.get('/auth/me')).data.user;
+  const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'on the calendar', estimated_hours: 4, start_date: iso, assignee_id: me.id })).data;
+  await admin.post('/time-entries', { wp_id: a.id, hours: 1.5, spent_on: iso });
+  for (const view of ['project', 'sprint', 'team']) assert.equal((await admin.get(`/timelines?view=${view}`)).status, 200);
+  const t = (await admin.get(`/timelines?project_id=${p.id}`)).data;
+  const row = t.tasks.find(x => x.id === a.id);
+  assert.ok(row, 'task listed');
+  assert.equal(row.estimated, 4); assert.equal(row.spent, 1.5); assert.equal(row.days[iso], 1.5);
+  const tot = t.totals.find(x => x.project_id === p.id);
+  assert.equal(tot.estimated, 4); assert.equal(tot.spent, 1.5);
+});

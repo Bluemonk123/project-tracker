@@ -30,6 +30,7 @@ import TechOverview from './pages/TechOverview.jsx';
 import ProjectBoard from './pages/ProjectBoard.jsx';
 import SprintPlanning from './pages/SprintPlanning.jsx';
 import UserBoard from './pages/UserBoard.jsx';
+import Timelines from './pages/Timelines.jsx';
 import Members from './pages/project/Members.jsx';
 import ProjectSettings from './pages/project/ProjectSettings.jsx';
 import Activity from './pages/project/Activity.jsx';
@@ -93,6 +94,7 @@ function Root() {
         <Route path="project-board" element={<ProjectBoard />} />
         <Route path="sprint-planning" element={<SprintPlanning />} />
         <Route path="user-board" element={<UserBoard />} />
+        <Route path="timelines" element={<Timelines />} />
         <Route path="technologies" element={<TechOverview />} />
         <Route path="ticket-board" element={<TicketBoard />} />
         <Route path="ticket-board/:no" element={<TicketPage />} />
