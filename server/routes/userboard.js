@@ -33,15 +33,15 @@ r.get('/user-board', (req, res) => {
   // Tasks with something done to them in the range (created, changed, commented, time logged or timed),
   // and who they were assigned to: the current assignee, or anyone a change in the range assigned them to.
   const active = all(`
-    SELECT wp.id, wp.assignee_id, CASE WHEN s.is_closed = 1 THEN COALESCE(wp.closed_on, date(wp.updated_at)) END AS closed_on, s.is_closed FROM work_packages wp JOIN statuses s ON s.id = wp.status_id
+    SELECT wp.id, wp.assignee_id, CASE WHEN s.is_closed = 1 THEN COALESCE(wp.closed_on, date(wp.updated_at, 'localtime')) END AS closed_on, s.is_closed FROM work_packages wp JOIN statuses s ON s.id = wp.status_id
     WHERE wp.project_id IN (${ph}) AND (
-      date(wp.created_at) BETWEEN ? AND ?
-      OR EXISTS (SELECT 1 FROM journals j WHERE j.wp_id = wp.id AND date(j.created_at) BETWEEN ? AND ?)
+      date(wp.created_at, 'localtime') BETWEEN ? AND ?
+      OR EXISTS (SELECT 1 FROM journals j WHERE j.wp_id = wp.id AND date(j.created_at, 'localtime') BETWEEN ? AND ?)
       OR EXISTS (SELECT 1 FROM time_entries te WHERE te.wp_id = wp.id AND te.spent_on BETWEEN ? AND ?)
-      OR EXISTS (SELECT 1 FROM wp_timers t WHERE t.wp_id = wp.id AND date(t.started_at) <= ? AND date(COALESCE(t.stopped_at, 'now')) >= ?)
+      OR EXISTS (SELECT 1 FROM wp_timers t WHERE t.wp_id = wp.id AND date(t.started_at, 'localtime') <= ? AND date(COALESCE(t.stopped_at, 'now'), 'localtime') >= ?)
       OR (wp.closed_on BETWEEN ? AND ?))`, ...ids, from, to, from, to, from, to, to, from, from, to);
   const reassigned = all(`SELECT j.wp_id, CAST(json_extract(j.changes, '$.assignee_id[1]') AS INTEGER) AS uid FROM journals j
-    JOIN work_packages wp ON wp.id = j.wp_id WHERE wp.project_id IN (${ph}) AND j.changes LIKE '%"assignee_id"%' AND date(j.created_at) BETWEEN ? AND ?`, ...ids, from, to);
+    JOIN work_packages wp ON wp.id = j.wp_id WHERE wp.project_id IN (${ph}) AND j.changes LIKE '%"assignee_id"%' AND date(j.created_at, 'localtime') BETWEEN ? AND ?`, ...ids, from, to);
   const byWp = new Map(active.map(w => [w.id, w]));
   const assigned = new Map(); // user id → Set of task ids
   // a task already closed before the range began is finished work, not part of this time
@@ -82,7 +82,7 @@ r.get('/user-board', (req, res) => {
   const timers = all(`SELECT t.id, t.user_id, u.name AS user_name, COALESCE(u.daily_hours, ${Number(hoursPerDay)}) AS capacity, t.state, t.started_at, t.stopped_at, t.seconds, t.run_started_at, t.hours, ${taskCols}
     FROM wp_timers t JOIN work_packages wp ON wp.id = t.wp_id JOIN projects p ON p.id = wp.project_id JOIN statuses s ON s.id = wp.status_id
     JOIN users u ON u.id = t.user_id LEFT JOIN users a ON a.id = wp.assignee_id
-    WHERE t.project_id IN (${ph}) AND date(t.started_at) <= date(?, '+1 day') AND date(COALESCE(t.stopped_at, 'now')) >= date(?, '-1 day')
+    WHERE t.project_id IN (${ph}) AND date(t.started_at, 'localtime') <= date(?, '+1 day') AND date(COALESCE(t.stopped_at, 'now'), 'localtime') >= date(?, '-1 day')
     ORDER BY t.started_at DESC LIMIT 2000`, ...ids, to, from)
     .filter(t => { const d = localDay(t.started_at); return d >= from && d <= to; })
     .map(t => ({ kind: 'timer', ...t, hours: t.state === 'stopped' ? t.hours : Math.round((elapsed(t) / 3600) * 100) / 100, start: t.started_at, stop: t.stopped_at }));

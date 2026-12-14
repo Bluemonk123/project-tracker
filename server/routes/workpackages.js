@@ -573,7 +573,7 @@ export function createWp(req, projectId, body, { journalNote } = {}) {
       f.designer_id || null, f.developer_id || null, f.tester_id || null, f.criticality_id || null, f.requested_by || null, f.solution || null, f.module || null, f.location || null, f.sprint_id || null);
     enterStage(id, stage, req.user.id);
     if (f.module) rememberModule(projectId, f.module);
-    if (get('SELECT is_closed FROM statuses WHERE id = ?', f.status_id)?.is_closed) run("UPDATE work_packages SET closed_on = date('now') WHERE id = ?", id);
+    if (get('SELECT is_closed FROM statuses WHERE id = ?', f.status_id)?.is_closed) run("UPDATE work_packages SET closed_on = date('now', 'localtime') WHERE id = ?", id);
     run('INSERT INTO journals(wp_id, user_id, notes, changes) VALUES(?,?,?,?)', id, req.user.id, journalNote || null, JSON.stringify({ created: [null, true] }));
     addLinks(id, body.links, req.user.id);
     watch(id, req.user.id); watch(id, f.assignee_id); watch(id, f.responsible_id);
@@ -724,7 +724,7 @@ export function updateWp(req, wp, body) {
     // closed on: set when the task reaches a closed status, cleared when it is reopened
     if (changes.status_id) {
       const nowClosed = !!get('SELECT is_closed FROM statuses WHERE id = ?', changes.status_id[1])?.is_closed;
-      if (nowClosed && !wp.is_closed) run("UPDATE work_packages SET closed_on = date('now') WHERE id = ?", wp.id);
+      if (nowClosed && !wp.is_closed) run("UPDATE work_packages SET closed_on = date('now', 'localtime') WHERE id = ?", wp.id);
       if (nowClosed) stopTimersForTask(wp.id); // closing a task stops its work timers and records the hours
       if (!nowClosed && wp.is_closed) run('UPDATE work_packages SET closed_on = NULL WHERE id = ?', wp.id);
     }

@@ -46,8 +46,8 @@ r.get('/timelines', (req, res) => {
   const base = { view, from, to, today, projects, sprints, teams, current_sprint_id: current?.id || null };
   if (!visible.length) return res.json({ ...base, tasks: [], totals: [], members: [] });
 
-  const where = [`wp.project_id IN (${vph})`, `COALESCE(wp.start_date, date(wp.created_at)) <= ?`,
-    `COALESCE(CASE WHEN st.is_closed = 1 THEN COALESCE(wp.closed_on, date(wp.updated_at)) END, ?) >= ?`, "t.is_milestone = 0"];
+  const where = [`wp.project_id IN (${vph})`, `COALESCE(wp.start_date, date(wp.created_at, 'localtime')) <= ?`,
+    `COALESCE(CASE WHEN st.is_closed = 1 THEN COALESCE(wp.closed_on, date(wp.updated_at, 'localtime')) END, ?) >= ?`, "t.is_milestone = 0"];
   const args = [...visible, to, today, from];
   if (pf.length) { where.push(`wp.project_id IN (${pf.map(() => '?').join(',')})`); args.push(...pf); }
   if (sf.length) { where.push(`wp.sprint_id IN (${sf.map(() => '?').join(',')})`); args.push(...sf); }
@@ -64,8 +64,8 @@ r.get('/timelines', (req, res) => {
 
   const tasks = all(`SELECT wp.id, p.identifier || '-' || wp.number AS key, wp.subject, wp.project_id, p.name AS project_name, p.color AS project_color,
       wp.sprint_id, sp.name AS sprint_name, wp.assignee_id, a.name AS assignee_name, st.name AS status_name, st.color AS status_color, st.is_closed,
-      COALESCE(wp.start_date, date(wp.created_at)) AS start,
-      CASE WHEN st.is_closed = 1 THEN COALESCE(wp.closed_on, date(wp.updated_at)) END AS end_on,
+      COALESCE(wp.start_date, date(wp.created_at, 'localtime')) AS start,
+      CASE WHEN st.is_closed = 1 THEN COALESCE(wp.closed_on, date(wp.updated_at, 'localtime')) END AS end_on,
       COALESCE(wp.estimated_hours, 0) AS estimated,
       COALESCE((SELECT SUM(te.hours) FROM time_entries te WHERE te.wp_id = wp.id), 0) AS spent
     FROM work_packages wp JOIN projects p ON p.id = wp.project_id JOIN statuses st ON st.id = wp.status_id JOIN types t ON t.id = wp.type_id
