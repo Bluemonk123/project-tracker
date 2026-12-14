@@ -1803,3 +1803,9 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .tl-tot td { padding: 3px 0; border-top: 1px solid var(--line-2); }
 .tl-tot th:first-child, .tl-tot td:first-child { width: 58%; }
 .tl-tot .num { text-align: right; }
+.tl-acc { border: 0; background: none; padding: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-width: 0; max-width: 100%; text-align: left; }
+.tl-acc .tl-chev { transition: transform .15s ease; flex: none; color: var(--ink-3); }
+.tl-grow.open .tl-chev, .tl-sub.open .tl-chev { transform: rotate(90deg); }
+.tl-grow, .tl-sub { cursor: default; }
+.tl-grow:hover .tl-label, .tl-sub:hover .tl-label { background: color-mix(in srgb, var(--accent) 6%, var(--sunken)); }
+.tl-sub .tl-label { background: var(--surface); }

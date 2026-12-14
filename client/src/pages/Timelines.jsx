@@ -36,6 +36,9 @@ export default function Timelines() {
   const set = (patch) => { const p = new URLSearchParams(sp); for (const [k, v] of Object.entries(patch)) { if (v) p.set(k, v); else p.delete(k); } p.delete('task'); setSp(p); };
   const { data, loading, error, reload } = useLoad(() => api.get('/timelines' + qs({ view, ...f })), [view, f.project_id, f.sprint_id, f.team_id, f.from, f.to]);
   const taskPanel = useTaskPanel(() => reload());
+  // accordions: one group open at a time (first one to start), and inside a team one member at a time
+  const [openGroup, setOpenGroup] = useState(null);
+  const [openSub, setOpenSub] = useState(null);
   const scroller = useRef(null);
 
   // the Sprint tab starts on the current sprint
@@ -64,6 +67,16 @@ export default function Timelines() {
       return { ...g, est: uniq.reduce((s, t) => s + t.estimated, 0), spent: uniq.reduce((s, t) => s + t.spent, 0), count: uniq.length, subs: [...g.subs.values()] };
     });
   }, [data, view]);
+
+  useEffect(() => {
+    const g = groups[0];
+    setOpenGroup(g?.key || null);
+    setOpenSub(g?.subs[0]?.key || null);
+  }, [groups]);
+  const toggleGroup = (g) => {
+    if (openGroup === g.key) { setOpenGroup(null); return; }
+    setOpenGroup(g.key); setOpenSub(g.subs[0]?.key || null);
+  };
 
   // scroll so today is in view
   useEffect(() => {
@@ -184,15 +197,15 @@ export default function Timelines() {
                       </div>
                       {groups.map(g => (
                         <div key={g.key} className="tl-group">
-                          <div className="tl-row tl-grow">
-                            <div className="tl-label"><b className="ellipsis" style={{ '--pc': g.color }}>{g.color && <span className="tl-dot" />}{g.label}</b><span className="xs muted">{g.count} task{g.count === 1 ? '' : 's'}</span><EstSpent est={g.est} spent={g.spent} /></div>
+                          <div className={`tl-row tl-grow${openGroup === g.key ? ' open' : ''}`}>
+                            <div className="tl-label"><button type="button" className="tl-acc" onClick={() => toggleGroup(g)} aria-expanded={openGroup === g.key}><Icon name="chevronRight" size={14} className="tl-chev" /><b className="ellipsis" style={{ '--pc': g.color }}>{g.color && <span className="tl-dot" />}{g.label}</b></button><span className="xs muted">{g.count} task{g.count === 1 ? '' : 's'}</span><EstSpent est={g.est} spent={g.spent} /></div>
                             <div className="tl-track" style={{ width: days.length * DAY_W }} />
                           </div>
-                          {g.rows.map(t => <Row key={t.id} t={t} />)}
-                          {g.subs.map(s => (
+                          {openGroup === g.key && g.rows.map(t => <Row key={t.id} t={t} />)}
+                          {openGroup === g.key && g.subs.map(s => (
                             <div key={s.key}>
-                              <div className="tl-row tl-sub"><div className="tl-label"><span className="small">{s.label}</span><span className="xs muted">{s.rows.length}</span><EstSpent est={s.rows.reduce((a, t) => a + t.estimated, 0)} spent={s.rows.reduce((a, t) => a + t.spent, 0)} /></div><div className="tl-track" style={{ width: days.length * DAY_W }} /></div>
-                              {s.rows.map(t => <Row key={t.id} t={t} />)}
+                              <div className={`tl-row tl-sub${openSub === s.key ? ' open' : ''}`}><div className="tl-label"><button type="button" className="tl-acc" onClick={() => setOpenSub(k => (k === s.key ? null : s.key))} aria-expanded={openSub === s.key}><Icon name="chevronRight" size={13} className="tl-chev" /><span className="small">{s.label}</span></button><span className="xs muted">{s.rows.length}</span><EstSpent est={s.rows.reduce((a, t) => a + t.estimated, 0)} spent={s.rows.reduce((a, t) => a + t.spent, 0)} /></div><div className="tl-track" style={{ width: days.length * DAY_W }} /></div>
+                              {openSub === s.key && s.rows.map(t => <Row key={t.id} t={t} />)}
                             </div>
                           ))}
                         </div>
@@ -204,11 +217,28 @@ export default function Timelines() {
             </section>
 
             <aside className="panel tl-side">
-              <div className="panel-head"><h3>Hours by project and sprint</h3></div>
+              <div className="panel-head"><h3>{view === 'team' ? 'Hours by product team' : 'Hours by project and sprint'}</h3></div>
               <div className="panel-body">
                 <div className="tl-total"><span className="small">All shown</span><EstSpent est={sum.est} spent={sum.spent} wide /></div>
-                {!byProject.length && <p className="muted small">Nothing to total.</p>}
-                {byProject.map(p => (
+                {view === 'team' ? (!groups.length ? <p className="muted small">Nothing to total.</p> : groups.map(g => (
+                  <div key={g.key} className="tl-proj">
+                    <div className="tl-proj-head"><b className="ellipsis">{g.label}</b><span className="xs muted">{g.count} task{g.count === 1 ? '' : 's'}</span></div>
+                    <EstSpent est={g.est} spent={g.spent} wide />
+                    <table className="tl-tot">
+                      <thead><tr><th>Member</th><th className="num">Est</th><th className="num">Spent</th></tr></thead>
+                      <tbody>
+                        {g.subs.map(x => { const e = x.rows.reduce((a, t) => a + t.estimated, 0); const sp2 = x.rows.reduce((a, t) => a + t.spent, 0); return (
+                          <tr key={x.key}>
+                            <td className="ellipsis" title={x.label}>{x.label} <span className="xs muted">{x.rows.length}</span></td>
+                            <td className="num">{hrs(e)}</td>
+                            <td className={`num${e && sp2 > e ? ' danger-text' : ''}`}>{hrs(sp2)}</td>
+                          </tr>
+                        ); })}
+                      </tbody>
+                    </table>
+                  </div>
+                ))) : !byProject.length && <p className="muted small">Nothing to total.</p>}
+                {view !== 'team' && byProject.map(p => (
                   <div key={p.name} className="tl-proj">
                     <div className="tl-proj-head"><span className="tl-dot" style={{ '--pc': p.color }} /><b className="ellipsis">{p.name}</b></div>
                     <EstSpent est={p.est} spent={p.spent} wide />
