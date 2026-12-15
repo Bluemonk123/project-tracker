@@ -846,16 +846,18 @@ r.delete('/work-packages/:id', (req, res) => {
 r.post('/work-packages/:id/comments', (req, res) => {
   const wp = loadWp(req.params.id);
   need(req, 'wp.comment', wp.project_id);
-  const notes = requireText(req.body.notes, 'Comment');
+  // kind 'note' = a solution note (Solution → Notes tab); otherwise a comment. Both notify the people @mentioned.
+  const isNote = req.body.kind === 'note';
+  const notes = requireText(req.body.notes, isNote ? 'Note' : 'Comment');
   tx(() => {
-    run('INSERT INTO journals(wp_id, user_id, notes) VALUES(?,?,?)', wp.id, req.user.id, notes);
+    run('INSERT INTO journals(wp_id, user_id, notes, kind) VALUES(?,?,?,?)', wp.id, req.user.id, notes, isNote ? 'note' : null);
     run("UPDATE work_packages SET updated_at = datetime('now') WHERE id = ?", wp.id);
     watch(wp.id, req.user.id);
   });
   const watchers = all('SELECT user_id FROM wp_watchers WHERE wp_id = ?', wp.id).map(x => x.user_id);
   const mentioned = mentionedUserIds(notes);
-  notify(mentioned, { actorId: req.user.id, projectId: wp.project_id, wpId: wp.id, reason: 'mentioned', message: `${req.user.name} mentioned you in ${wp.key}: ${wp.subject}` });
-  notify(watchers.filter(id => !mentioned.includes(id)), { actorId: req.user.id, projectId: wp.project_id, wpId: wp.id, reason: 'commented', message: `${req.user.name} commented on ${wp.key}: ${wp.subject}` });
+  notify(mentioned, { actorId: req.user.id, projectId: wp.project_id, wpId: wp.id, reason: 'mentioned', message: `${req.user.name} mentioned you in ${isNote ? 'a solution note on ' : ''}${wp.key}: ${wp.subject}` });
+  notify(watchers.filter(id => !mentioned.includes(id)), { actorId: req.user.id, projectId: wp.project_id, wpId: wp.id, reason: 'commented', message: `${req.user.name} ${isNote ? 'added a solution note to' : 'commented on'} ${wp.key}: ${wp.subject}` });
   res.status(201).json({ ok: true });
 });
 

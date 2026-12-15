@@ -243,7 +243,7 @@ function Journal({ j, label, canEditOwn, onSaved }) {
     <div className="journal" id={`j${j.id}`}>
       <Avatar id={j.user_id} name={j.user_name || 'Someone'} size="sm" />
       <div className="body">
-        <div className="meta"><b>{j.user_name || 'Someone'}</b> {created ? 'created this task' : j.notes && !Object.keys(changes).length ? 'commented' : 'made changes'} <span title={fmtDateTime(j.created_at)}>{timeAgo(j.created_at)}</span>
+        <div className="meta"><b>{j.user_name || 'Someone'}</b> {created ? 'created this task' : j.kind === 'note' ? 'added a solution note' : j.notes && !Object.keys(changes).length ? 'commented' : 'made changes'} <span title={fmtDateTime(j.created_at)}>{timeAgo(j.created_at)}</span>
           {canEditOwn && j.user_id === user.id && j.notes && !editing && <button className="btn sm ghost" style={{ height: 22, marginLeft: 6 }} onClick={() => setEditing(true)}>Edit</button>}
         </div>
         {!created && Object.keys(changes).length > 0 && (
@@ -319,6 +319,8 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
   const label = useLabeler(info, sprints);
   const [subject, setSubject] = useState('');
   const [comment, setComment] = useState('');
+  const [note, setNote] = useState('');
+  const [solTab, setSolTab] = useState('notes');
   const [modal, setModal] = useState(null);
   const [tab, setTab] = useState('comments');
   const [preview, setPreview] = useState(null); // an image attachment shown large
@@ -341,6 +343,10 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
     return r;
   };
   const saveSubject = () => { if (subject.trim() && subject !== wp.subject) update({ subject }); else setSubject(wp.subject); };
+  const postNote = async () => {
+    if (!note.trim()) return;
+    if (await run(() => api.post(`/work-packages/${wp.id}/comments`, { notes: note, kind: 'note' }))) { setNote(''); reload(); }
+  };
   const postComment = async () => {
     if (!comment.trim()) return;
     if (await run(() => api.post(`/work-packages/${wp.id}/comments`, { notes: comment }))) { setComment(''); reload(); }
@@ -372,7 +378,8 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
   const comments = wp.journals;
   // comments (notes on their own) above the tabs; the change history in the side panel
   const isTalk = (j) => { let c = {}; try { c = JSON.parse(j.changes || '{}') || {}; } catch { /* ignore */ } return !!j.notes && !Object.keys(c).length; };
-  const talk = comments.filter(isTalk);
+  const talk = comments.filter(j => isTalk(j) && j.kind !== 'note');
+  const solNotes = comments.filter(j => j.kind === 'note' && j.notes);
 
   return (
     <div className={`content${embedded ? ' wp-embedded' : ''}`} style={{ '--pc': wp.project_color }}>
@@ -436,16 +443,26 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
             </div>
             <TextSection title="Problem" value={wp.description} canEdit={can.edit} busy={busy} onSave={(v) => update({ description: v })}
               empty={can.edit ? 'No problem described yet. Add details, steps to reproduce or acceptance criteria.' : 'Not described.'} />
-            <section className={`wp-psol-part plain step${wp.attachments.length ? ' done' : ''}`}>
-              <div className="section-title">Proof of solution <span className="muted">({wp.attachments.length} of {wp.max_files})</span>
-                {can.upload && wp.attachments.length < wp.max_files && (
-                  <span className="actions">
-                    <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Icon name="paperclip" />Attach proof
-                      <input type="file" multiple hidden accept={FILE_ACCEPT} onChange={(e) => { upload([...e.target.files].slice(0, wp.max_files - wp.attachments.length)); e.target.value = ''; }} />
-                    </label>
-                  </span>
-                )}
+            <section className={`wp-psol-part plain step wp-sol${solNotes.length || wp.attachments.length ? ' done' : ''}`}>
+              <div className="section-title">Solution</div>
+              <div className="wp-sol-tabs" role="tablist" aria-label="Solution">
+                <button type="button" role="tab" aria-selected={solTab === 'notes'} className={solTab === 'notes' ? 'active' : ''} onClick={() => setSolTab('notes')}>Notes <span className="muted">({solNotes.length})</span></button>
+                <button type="button" role="tab" aria-selected={solTab === 'files'} className={solTab === 'files' ? 'active' : ''} onClick={() => setSolTab('files')}>Attachments <span className="muted">({wp.attachments.length} of {wp.max_files})</span></button>
               </div>
+              {solTab === 'notes' && <div className="wp-sol-body">
+                {solNotes.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
+                {!solNotes.length && <p className="small muted" style={{ margin: '2px 0 8px' }}>No notes yet. Write how the task was solved: what was changed or checked.</p>}
+                {can.comment && <>
+                  <MarkdownEditor value={note} onChange={setNote} rows={3} placeholder="Add a solution note. Type @ to notify anyone." onSubmitShortcut={postNote} />
+                  <div className="row" style={{ marginTop: 6 }}><button className="btn primary sm" disabled={busy || !note.trim()} onClick={postNote}>Add note</button><span className="xs muted">Ctrl + Enter to save. People you @mention are notified.</span></div>
+                </>}
+              </div>}
+              {solTab === 'files' && <div className="wp-sol-body">
+                {can.upload && wp.attachments.length < wp.max_files && (
+                  <label className="btn sm ghost" style={{ cursor: 'pointer', alignSelf: 'flex-start', marginBottom: 8 }}><Icon name="paperclip" />Attach proof
+                    <input type="file" multiple hidden accept={FILE_ACCEPT} onChange={(e) => { upload([...e.target.files].slice(0, wp.max_files - wp.attachments.length)); e.target.value = ''; }} />
+                  </label>
+                )}
               {!wp.attachments.length && <p className="small muted">{can.upload ? `Attach up to ${wp.max_files} photos, PDF or ZIP files that show the solution.` : 'No proof attached yet.'}</p>}
               {wp.attachments.length > 0 && (
                 <div className="panel">
@@ -468,32 +485,9 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                   ))}
                 </div>
               )}
-            </section>
-            <section className={`wp-psol-part plain step${wp.links.length ? ' done' : ''}`}>
-              <div className="section-title">Links <span className="muted">({wp.links.length})</span></div>
-              {wp.links.length > 0 && (
-                <div className="panel" style={{ marginBottom: 8 }}>
-                  {wp.links.map(l => (
-                    <div key={l.id} className="child-row">
-                      <Icon name="link" size={15} />
-                      <a href={l.url} target="_blank" rel="noopener noreferrer" className="ellipsis grow">{l.title || l.url}</a>
-                      {l.title && <span className="xs muted ellipsis hide-sm" style={{ maxWidth: 260 }}>{l.url}</span>}
-                      {(l.created_by === user.id || can.edit) && <button className="icon-btn" aria-label="Remove link" onClick={async () => { await run(() => api.del(`/links/${l.id}`)); reload(); }}><Icon name="x" /></button>}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {(can.edit || can.comment) && <LinkEditor links={[]} onChange={async (ls) => { const l = ls[ls.length - 1]; if (l && await run(() => api.post(`/work-packages/${wp.id}/links`, l), 'Link added')) reload(); }} />}
+              </div>}
             </section>
           </div>
-
-          {can.comment && (
-            <div className="wp-comment-box">
-              <div className="section-title">Add a comment</div>
-              <MarkdownEditor value={comment} onChange={setComment} rows={3} placeholder="Write a comment. Type @ to notify someone." onSubmitShortcut={postComment} mentionUsers={members.length ? members : undefined} />
-              <div className="row" style={{ marginTop: 6 }}><button className="btn primary sm" disabled={busy || !comment.trim()} onClick={postComment}>Comment</button><span className="xs muted">Ctrl + Enter to send. Comments show under the Comments tab and in Activity.</span></div>
-            </div>
-          )}
 
           <div className="wp-tabs" role="tablist" aria-label="Comments and child tasks">
             <button type="button" role="tab" aria-selected={curTab === 'comments'} className={curTab === 'comments' ? 'active' : ''} onClick={() => setTab('comments')}>Comments <span className="muted">({talk.length})</span></button>
@@ -504,6 +498,12 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
               <div className="wp-comments">
                 {talk.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
                 {!talk.length && <p className="small muted" style={{ margin: '4px 0 8px' }}>No comments yet.</p>}
+                {can.comment && (
+                  <div className="wp-comment-box">
+                    <MarkdownEditor value={comment} onChange={setComment} rows={3} placeholder="Write a comment. Type @ to notify someone." onSubmitShortcut={postComment} mentionUsers={members.length ? members : undefined} />
+                    <div className="row" style={{ marginTop: 6 }}><button className="btn primary sm" disabled={busy || !comment.trim()} onClick={postComment}>Comment</button><span className="xs muted">Ctrl + Enter to send.</span></div>
+                  </div>
+                )}
               </div>
             )}
             {curTab === 'children' && <>

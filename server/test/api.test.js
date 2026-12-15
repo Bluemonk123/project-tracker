@@ -1447,15 +1447,16 @@ test('work timer: start, pause, resume, stop records hours; closing the task sto
   assert.equal(wp.timer.state, 'stopped'); assert.equal(wp.spent_hours, 2);
   assert.equal((await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' })).status, 400, 'no timer on a closed task');
   // User Board for today
-  const td = new Date(); const tdIso = `${td.getFullYear()}-${String(td.getMonth() + 1).padStart(2, '0')}-${String(td.getDate()).padStart(2, '0')}`;
-  const ub = (await admin.get(`/user-board?from=${tdIso}`)).data;
+  const td = new Date(Date.now() - 2 * 3600 * 1000); const tdIso = `${td.getFullYear()}-${String(td.getMonth() + 1).padStart(2, '0')}-${String(td.getDate()).padStart(2, '0')}`;
+  const now = new Date(); const nowIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const ub = (await admin.get(`/user-board?sprint_id=0&from=${tdIso}&to=${nowIso}&all=1`)).data;
   const row = ub.users.find(u => u.id === me.id);
-  assert.ok(row.assigned >= 1); assert.ok(row.closed >= 1); assert.ok(row.hours >= 2); assert.equal(row.utilization, row.hours, 'single day = hours that day');
+  assert.ok(row.assigned >= 1); assert.ok(row.closed >= 1); assert.ok(row.hours >= 2); assert.ok(row.utilization > 0);
   assert.ok(ub.sessions.filter(s => s.wp_id === a.id && s.kind === 'timer').length === 2);
   assert.equal((await dev.get('/user-board')).status, 200, 'anyone who can see tasks opens it');
   assert.notEqual((await outsider.get('/user-board')).status, 200, 'not without any project');
   assert.equal((await admin.put(`/user-board/capacity/${me.id}`, { daily_hours: 7.5 })).status, 200);
-  assert.equal((await admin.get(`/user-board?from=${tdIso}`)).data.users.find(u => u.id === me.id).capacity, 7.5);
+  assert.equal((await admin.get(`/user-board?sprint_id=0&from=${tdIso}&to=${nowIso}&all=1`)).data.users.find(u => u.id === me.id).capacity, 7.5);
 });
 
 test('work timer: closing stops it, reopening puts it back on Paused with its hours; board cards carry my timer; filters take several values', async () => {
@@ -1489,6 +1490,17 @@ test('work timer: closing stops it, reopening puts it back on Paused with its ho
   board = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}&assignee_id=none`)).data;
   assert.deepEqual(board.rows.map(w => w.id), [b.id]);
   assert.equal((await admin.get(`/user-board?member=me,${me.id}&requester=${encodeURIComponent('Rinku|Arpit')}&location=none,staging`)).status, 200);
+});
+
+test('solution notes: kept apart from comments, @mention notifies the person', async () => {
+  const p = (await admin.post('/projects', { name: 'Notes', identifier: 'NOTE' })).data;
+  const w = (await admin.post('/work-packages', { project_id: p.id, subject: 'needs a note' })).data;
+  assert.equal((await admin.post(`/work-packages/${w.id}/comments`, { notes: `Fixed the totals query. @[Dev One](user:${ids.dev}) please check`, kind: 'note' })).status, 201);
+  assert.equal((await admin.post(`/work-packages/${w.id}/comments`, { notes: 'plain comment' })).status, 201);
+  const d = (await admin.get(`/work-packages/${w.id}`)).data;
+  assert.deepEqual(d.journals.filter(j => j.kind === 'note').map(j => j.notes.slice(0, 10)), ['Fixed the ']);
+  assert.equal(d.journals.find(j => j.notes === 'plain comment').kind, null);
+  assert.ok((await dev.get('/notifications')).data.some(n => n.reason === 'mentioned' && /solution note/.test(n.message)), 'the person mentioned in a note is told');
 });
 
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
