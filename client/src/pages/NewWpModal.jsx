@@ -270,7 +270,7 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
         <ModuleInput projectId={projectId} value={f.module || ''} onChange={(v) => set('module', v)} />
       </Field>
       <Field label="Problem">
-        <MarkdownEditor value={f.description} onChange={(v) => set('description', v)} rows={5} placeholder="What is wrong or what is needed: details, steps to reproduce, acceptance criteria…" onSubmitShortcut={() => submit(false)} />
+        <MarkdownEditor value={f.description} onChange={(v) => set('description', v)} rows={5} placeholder="What is wrong or what is needed: details, steps to reproduce, acceptance criteria…" onSubmitShortcut={() => submit(false)} plain />
       </Field>
       {canUpload && (
         <Field label={`Attach photos, PDF or ZIP (max ${MAX_FILES})`}>

@@ -27,7 +27,7 @@ function TextSection({ title, value, canEdit, busy, onSave, empty, className = '
       </div>
       {editing ? (
         <div className="stack tight">
-          <MarkdownEditor value={text} onChange={setText} rows={8} autoFocus onSubmitShortcut={save} />
+          <MarkdownEditor value={text} onChange={setText} rows={8} autoFocus onSubmitShortcut={save} plain />
           <div className="row">
             <button className="btn primary sm" disabled={busy} onClick={save}>Save {title.toLowerCase()}</button>
             <button className="btn sm" onClick={() => { setText(value || ''); setEditing(false); }}>Cancel</button>
@@ -261,7 +261,7 @@ function Journal({ j, label, canEditOwn, onSaved }) {
         )}
         {j.notes && (editing ? (
           <div className="stack tight" style={{ marginTop: 6 }}>
-            <MarkdownEditor value={text} onChange={setText} rows={3} />
+            <MarkdownEditor value={text} onChange={setText} rows={3} plain />
             <div className="row"><button className="btn sm primary" disabled={busy} onClick={save}>Save</button><button className="btn sm" onClick={() => setEditing(false)}>Cancel</button></div>
           </div>
         ) : <div className="comment"><Markdown text={j.notes} /></div>)}
