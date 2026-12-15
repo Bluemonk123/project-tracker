@@ -8,6 +8,7 @@ import { Router } from 'express';
 import { all } from '../db.js';
 import { can, fail, visibleProjectIds } from '../access.js';
 import { todayISO } from '../util.js';
+import { leaveMap } from '../leaves.js';
 
 const r = Router();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -101,7 +102,11 @@ r.get('/timelines', (req, res) => {
   }
   const totals = [...tot.values()].map(x => ({ ...x, estimated: Math.round(x.estimated * 100) / 100, spent: Math.round(x.spent * 100) / 100 }))
     .sort((a, b) => a.project_name.localeCompare(b.project_name) || (b.sprint_id || 0) - (a.sprint_id || 0));
-  res.json({ ...base, from, to, tasks, totals, members });
+  // leave of the people shown (Team tab marks it on each member's row)
+  const people = [...new Set([...members.map(m => m.id), ...tasks.map(t => t.assignee_id).filter(Boolean)])];
+  const leaves = {};
+  for (const [uid, days] of leaveMap(from, to, people)) leaves[uid] = Object.fromEntries(days);
+  res.json({ ...base, from, to, tasks, totals, members, leaves });
 });
 
 export default r;

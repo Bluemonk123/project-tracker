@@ -8,6 +8,7 @@ import { todayISO } from '../util.js';
 import { sprintState, loadSprint, sprintProjectIds } from '../sprints.js';
 import { loadWp, updateWp } from './workpackages.js';
 import { calendar, isWorkingDay, holidaySet } from '../calendar.js';
+import { leaveMap, leaveDays } from '../leaves.js';
 import { personRoles } from '../access.js';
 
 const r = Router();
@@ -110,18 +111,24 @@ r.get('/sprints/capacity', (req, res) => {
   all(`SELECT tm.user_id FROM team_members tm JOIN teams t ON t.id = tm.team_id ORDER BY t.name, tm.position IS NULL, tm.position, tm.rowid`)
     .forEach(x => { if (!rank.has(x.user_id)) rank.set(x.user_id, rank.size); });
   users.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
+  const lv = start && end ? leaveMap(start, end, users.map(u => u.id)) : new Map();
   const rows = users.map(u => {
     const l = load.get(u.id) || { tasks: 0, open_tasks: 0, hours: 0 };
+    // this person's sprint hours: their working days less leave, × their daily hours
+    const leave = start && end ? leaveDays(lv, u.id, start, end, cal) : 0;
+    const myDaily = u.daily_hours ?? cal.hours_per_day;
+    const myDays = Math.max(0, workingDays - leave);
+    const mySprintHours = Math.round(myDays * myDaily * 100) / 100;
     const projects = pids.length ? all(`SELECT p.id, p.name, p.identifier FROM project_members pm JOIN projects p ON p.id = pm.project_id
       WHERE pm.user_id = ? AND pm.project_id IN (${ph(pids.length)}) ORDER BY p.name COLLATE NOCASE`, u.id, ...pids) : [];
     const hours = Math.round(Number(l.hours) * 100) / 100;
     return {
       id: u.id, name: u.name, roles: personRoles(u).map(r1 => r1.name), projects,
       tasks: l.tasks, open_tasks: l.open_tasks, estimated_hours: hours,
-      occupancy: workingDays ? Math.round((hours / workingDays) * 100) / 100 : 0,            // hours per working day
-      occupancy_pct: sprintHours ? Math.round((hours / sprintHours) * 100) : 0,
-      available: Math.round((sprintHours - hours) * 100) / 100,                                 // negative = over-booked
-      daily_hours: cal.hours_per_day, sprint_hours: sprintHours,
+      occupancy: myDays ? Math.round((hours / myDays) * 100) / 100 : 0,                        // hours per working day
+      occupancy_pct: mySprintHours ? Math.round((hours / mySprintHours) * 100) : 0,
+      available: Math.round((mySprintHours - hours) * 100) / 100,                               // negative = over-booked
+      daily_hours: myDaily, sprint_hours: mySprintHours, leave_days: leave,
     };
   });
   res.json({

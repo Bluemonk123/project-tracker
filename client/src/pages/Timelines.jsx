@@ -204,7 +204,9 @@ export default function Timelines() {
                           {openGroup === g.key && g.rows.map(t => <Row key={t.id} t={t} />)}
                           {openGroup === g.key && g.subs.map(s => (
                             <div key={s.key}>
-                              <div className={`tl-row tl-sub${openSub === s.key ? ' open' : ''}`}><div className="tl-label"><button type="button" className="tl-acc" onClick={() => setOpenSub(k => (k === s.key ? null : s.key))} aria-expanded={openSub === s.key}><Icon name="chevronRight" size={13} className="tl-chev" /><span className="small">{s.label}</span></button><span className="xs muted">{s.rows.length}</span><EstSpent est={s.rows.reduce((a, t) => a + t.estimated, 0)} spent={s.rows.reduce((a, t) => a + t.spent, 0)} /></div><div className="tl-track" style={{ width: days.length * DAY_W }} /></div>
+                              <div className={`tl-row tl-sub${openSub === s.key ? ' open' : ''}`}><div className="tl-label"><button type="button" className="tl-acc" onClick={() => setOpenSub(k => (k === s.key ? null : s.key))} aria-expanded={openSub === s.key}><Icon name="chevronRight" size={13} className="tl-chev" /><span className="small">{s.label}</span></button><span className="xs muted">{s.rows.length}</span><EstSpent est={s.rows.reduce((a, t) => a + t.estimated, 0)} spent={s.rows.reduce((a, t) => a + t.spent, 0)} /></div><div className="tl-track" style={{ width: days.length * DAY_W }}>
+                                {Object.entries(data.leaves?.[s.key.slice(1)] || {}).map(([d, p]) => { const i = days.indexOf(d); return i < 0 ? null : <span key={d} className={`tl-leave${p < 1 ? ' half' : ''}`} style={{ left: i * DAY_W }} title={`On leave ${fmtDate(d, { year: true })}${p < 1 ? ' (half day)' : ''}`}>{p < 1 ? '½' : 'L'}</span>; })}
+                              </div></div>
                               {openSub === s.key && s.rows.map(t => <Row key={t.id} t={t} />)}
                             </div>
                           ))}

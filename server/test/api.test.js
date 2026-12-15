@@ -1495,3 +1495,32 @@ test('user board: opens on the running Internal sprint; sprint capacity and util
   assert.equal(all.sprint_id, null);
   assert.ok(all.users.find(u => u.id === me.id).hours >= 8, 'all sprints: every hour that day');
 });
+
+test('leave: people add their own, week off days skipped, capacity on the User Board and Task Board leaves it out', async () => {
+  const me = (await admin.get('/auth/me')).data.user;
+  const devMe = (await dev.get('/auth/me')).data.user;
+  // a Monday–Sunday week in the future: 5 working days
+  const base = new Date(); base.setDate(base.getDate() + 14 + ((8 - base.getDay()) % 7));
+  const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const mon = iso(base); const sun = (() => { const x = new Date(base); x.setDate(x.getDate() + 6); return iso(x); })();
+  let r = await dev.post('/leaves', { from: mon, to: sun, type: 'Planned' });
+  assert.equal(r.status, 201, JSON.stringify(r.data)); assert.equal(r.data.days, 5, 'Sat and Sun skipped');
+  assert.equal((await dev.post('/leaves', { user_id: me.id, from: mon })).status, 403, 'not for someone else');
+  assert.equal((await admin.post('/leaves', { user_id: devMe.id, from: mon, portion: 'half', type: 'Sick' })).status, 201, 'admin can, and it replaces the day');
+  const list = (await dev.get(`/leaves?from=${mon}&to=${sun}`)).data.leaves.filter(l => l.user_id === devMe.id);
+  assert.equal(list.length, 5); assert.equal(list.find(l => l.day === mon).portion, 0.5);
+  // a sprint over that week: dev's sprint hours = (5 − 4.5) × 8
+  const p = (await admin.post('/projects', { name: 'Leave P', identifier: 'LVP' })).data;
+  await admin.post(`/projects/${p.id}/members`, { user_id: devMe.id, role_id: (await admin.get('/meta')).data.roles?.[0]?.id || 1 });
+  const s = (await admin.post('/sprints', { name: 'Leave week', start_date: mon, end_date: sun, project_ids: [p.id] })).data;
+  await admin.post('/work-packages', { project_id: p.id, subject: 'x', assignee_id: devMe.id, sprint_id: s.id });
+  const cap = (await admin.get(`/sprints/capacity?sprint_id=${s.id}`)).data;
+  const row = cap.rows.find(x => x.id === devMe.id);
+  assert.equal(row.leave_days, 4.5); assert.equal(row.sprint_hours, 4, JSON.stringify(row));
+  const ub = (await admin.get(`/user-board?sprint_id=${s.id}&all=1`)).data;
+  const u = ub.users.find(x => x.id === devMe.id);
+  assert.equal(u.sprint_leave_days, 4.5); assert.equal(u.sprint_capacity_total, 4);
+  // removing
+  const one = list.find(l => l.day !== mon);
+  assert.equal((await dev.del(`/leaves/${one.id}`)).status, 200);
+});

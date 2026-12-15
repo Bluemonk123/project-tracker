@@ -1,6 +1,7 @@
 // User Board: for a day or a date range, each person's tasks (assigned / closed / pending, counted from what happened
 // to tasks in that time), their daily capacity and the hours they used; below, the work behind those hours.
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import BoardSwitch from '../components/BoardSwitch.jsx';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
@@ -127,6 +128,7 @@ export default function UserBoard() {
           <h1>User Board</h1>
           <p className="soft small" style={{ margin: 0 }}>Who worked on what and for how long. Tasks count when something was done to them in the chosen time; hours come from work timers and logged time.</p>
         </div>
+        <Link to="/time?tab=leave" className="btn sm" title="Who is away when"><Icon name="calendar" size={14} />Leave calendar</Link>
         <BoardSwitch current="user" />
       </div>
       <div className="row wrap ub-filters">
@@ -174,9 +176,9 @@ export default function UserBoard() {
                         <td className="num">
                           <div className="ub-util"><span>{h2(u.utilization)}</span><span className={`xs ${pct > 100 ? 'danger-text' : 'muted'}`}>{pct}%</span></div>
                           <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, pct)}%` }} className={pct > 100 ? 'over' : ''} /></div>
-                          {!single && <div className="xs muted">{h2(u.hours)} over {data.working_days} working day{data.working_days === 1 ? '' : 's'}</div>}
+                          {!single && <div className="xs muted">{h2(u.hours)} over {u.working_days} working day{u.working_days === 1 ? '' : 's'}{u.leave_days ? ` · ${u.leave_days} on leave` : ''}</div>}{single && u.leave_days > 0 && <div className="xs muted">On leave{u.leave_days < 1 ? ' (half day)' : ''}</div>}
                         </td>
-                        <td className="num">{sp ? <>{h2(u.sprint_capacity)}{sp.running && <div className="xs muted">of {h2(u.sprint_capacity_total)} · to date</div>}</> : <span className="muted">—</span>}</td>
+                        <td className="num">{sp ? <>{h2(u.sprint_capacity)}{sp.running && <div className="xs muted">of {h2(u.sprint_capacity_total)} · to date</div>}{u.sprint_leave_days > 0 && <div className="xs muted">less {u.sprint_leave_days} day{u.sprint_leave_days === 1 ? '' : 's'} leave</div>}</> : <span className="muted">—</span>}</td>
                         <td className="num">{sp ? (() => { const sPct = u.sprint_capacity ? Math.round((u.sprint_hours / u.sprint_capacity) * 100) : 0; return <>
                           <div className="ub-util"><span>{h2(u.sprint_hours)}</span><span className={`xs ${sPct > 100 ? 'danger-text' : 'muted'}`}>{sPct}%</span></div>
                           <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, sPct)}%` }} className={sPct > 100 ? 'over' : ''} /></div>

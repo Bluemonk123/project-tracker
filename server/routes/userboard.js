@@ -10,6 +10,7 @@ import { can, fail, visibleProjectIds, parseList } from '../access.js';
 import { todayISO, numOrNull } from '../util.js';
 import { calendar, isWorkingDay, holidaySet } from '../calendar.js';
 import { elapsed } from '../timers.js';
+import { leaveMap, leaveDays } from '../leaves.js';
 
 const r = Router();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,7 +95,14 @@ r.get('/user-board', (req, res) => {
   for (const x of logged) addH(x.user_id, x.spent_on, x.h);
   for (const t of open) addH(t.user_id, localDay(t.started_at), elapsed(t) / 3600);
 
+  // leave: taken out of each person's working days (range up to today, and the sprint)
+  const rangeEnd = to < today ? to : today;
+  const lv = leaveMap(sprint && sprint.start_date < from ? sprint.start_date : from, sprint && sprint.end_date > to ? sprint.end_date : to);
   const rows = users.map(u => {
+    const leaveInRange = leaveDays(lv, u.id, from, rangeEnd);
+    const myDays = single ? 1 : Math.max(0, rangeDays - leaveInRange);
+    const sprintLeaveToDate = sprintInfo ? leaveDays(lv, u.id, sprint.start_date, sprintInfo.days_to_date ? (sprint.end_date < today ? sprint.end_date : today) : sprint.start_date) : 0;
+    const sprintLeaveTotal = sprintInfo ? leaveDays(lv, u.id, sprint.start_date, sprint.end_date) : 0;
     const set = assigned.get(u.id) || new Set();
     const closedIds = [...set].filter(id => { const w = byWp.get(id); return w?.is_closed && w.closed_on && w.closed_on >= from && w.closed_on <= to; });
     const closed = closedIds.length;
@@ -108,13 +116,14 @@ r.get('/user-board', (req, res) => {
       daily_hours: u.daily_hours ?? null, capacity: u.daily_hours ?? hoursPerDay,
       hours: Math.round(total * 100) / 100, days_worked: worked,
       // Daily Utilization: average hours per working day in the dates (up to today); one day = hours that day
-      utilization: Math.round((single ? total : (rangeDays ? total / rangeDays : 0)) * 100) / 100,
+      utilization: Math.round((single ? total : (myDays ? total / myDays : 0)) * 100) / 100,
+      leave_days: leaveInRange, working_days: single ? 1 : myDays, sprint_leave_days: sprintLeaveTotal,
       // Sprint Capacity / Utilization: working days of the sprint so far × daily capacity, and hours on the sprint's tasks
-      sprint_capacity: sprintInfo ? Math.round(sprintInfo.days_to_date * (u.daily_hours ?? hoursPerDay) * 100) / 100 : null,
-      sprint_capacity_total: sprintInfo ? Math.round(sprintInfo.days_total * (u.daily_hours ?? hoursPerDay) * 100) / 100 : null,
+      sprint_capacity: sprintInfo ? Math.round(Math.max(0, sprintInfo.days_to_date - (sprintInfo.days_to_date ? sprintLeaveToDate : 0)) * (u.daily_hours ?? hoursPerDay) * 100) / 100 : null,
+      sprint_capacity_total: sprintInfo ? Math.round(Math.max(0, sprintInfo.days_total - sprintLeaveTotal) * (u.daily_hours ?? hoursPerDay) * 100) / 100 : null,
       sprint_hours: sprintInfo ? Math.round((sprintHours.get(u.id) || 0) * 100) / 100 : null,
     };
-  }).filter(x => x.assigned || x.hours || x.sprint_hours || req.query.all === '1');
+  }).filter(x => x.assigned || x.hours || x.sprint_hours || x.leave_days || req.query.all === '1');
 
   // the work behind the hours, newest first
   const lastAssigned = `(SELECT MAX(j.created_at) FROM journals j WHERE j.wp_id = wp.id AND j.changes LIKE '%"assignee_id"%')`;

@@ -196,7 +196,7 @@ function TeamCapacity({ sprintId, projectIds, onTasks }) {
                   <td className="num"><span className={r.occupancy_pct > 100 ? 'danger-text' : ''}>{hrs(r.occupancy)}/day</span> <span className="xs muted">{r.occupancy_pct}%</span></td>
                   <td className={`num${r.available < 0 ? ' danger-text' : ''}`}>{hrs(r.available)}</td>
                   <td className="num">{hrs(r.daily_hours)}</td>
-                  <td className="num">{hrs(r.sprint_hours)}</td>
+                  <td className="num">{hrs(r.sprint_hours)}{r.leave_days > 0 && <div className="xs muted">less {r.leave_days} d leave</div>}</td>
                 </tr>
               ))}
             </tbody>

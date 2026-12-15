@@ -635,3 +635,17 @@ CREATE INDEX IF NOT EXISTS idx_wp_timers_user ON wp_timers(user_id, started_at);
 CREATE TRIGGER IF NOT EXISTS wp_default_estimate AFTER INSERT ON work_packages
 WHEN NEW.estimated_hours IS NULL OR NEW.estimated_hours = 0
 BEGIN UPDATE work_packages SET estimated_hours = 2 WHERE id = NEW.id; END;
+
+-- Leave: days a person is away (a whole day or half a day). Capacity everywhere leaves these days out for them.
+CREATE TABLE IF NOT EXISTS leaves (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day        TEXT NOT NULL,                      -- YYYY-MM-DD (working days only)
+  portion    REAL NOT NULL DEFAULT 1,            -- 1 = whole day, 0.5 = half day
+  type       TEXT NOT NULL DEFAULT 'Casual',     -- Casual | Sick | Planned | Other
+  note       TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_leaves_day ON leaves(day);

@@ -6,6 +6,7 @@ import Icon from '../components/Icon.jsx';
 import { Modal, Field, Loading, ErrorBox, Empty, Person, Key, useAsync, confirmDialog } from '../components/ui.jsx';
 import { WpSearchSelect } from './NewWpModal.jsx';
 import { today, addDays, startOfWeek, fmtDay, fmtDate, fmtHours, DAY_NAMES, parseDate } from '../lib/format.js';
+import LeaveCalendar from './LeaveCalendar.jsx';
 import WorkCalendar from './WorkCalendar.jsx';
 import WorkTabs from '../components/WorkTabs.jsx';
 
@@ -258,7 +259,7 @@ function TaskHours({ project }) {
 
 export default function Time({ project }) {
   const { activeUsers } = useApp();
-  const [tab, setTab] = useState('week');
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'leave' && !project ? 'leave' : 'week'));
   const [person, setPerson] = useState('');
   const canSeeOthers = project ? project.permissions.includes('time.view_all') : true;
   return (
@@ -269,6 +270,7 @@ export default function Time({ project }) {
           <button className={tab === 'week' ? 'active' : ''} onClick={() => setTab('week')}>Timesheet</button>
           <button className={tab === 'tasks' ? 'active' : ''} onClick={() => setTab('tasks')}>Task hours</button>
           <button className={tab === 'report' ? 'active' : ''} onClick={() => setTab('report')}>Report</button>
+          {!project && <button className={tab === 'leave' ? 'active' : ''} onClick={() => setTab('leave')}>Leave</button>}
           {!project && <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}>Working calendar</button>}
         </div>
         {tab === 'week' && canSeeOthers && (
@@ -277,7 +279,7 @@ export default function Time({ project }) {
           </select>
         )}
       </div>
-      {tab === 'week' ? <WeekView project={project} userFilter={person || undefined} /> : tab === 'tasks' ? <TaskHours project={project} /> : tab === 'calendar' ? <WorkCalendar /> : <Report project={project} />}
+      {tab === 'week' ? <WeekView project={project} userFilter={person || undefined} /> : tab === 'tasks' ? <TaskHours project={project} /> : tab === 'calendar' ? <WorkCalendar /> : tab === 'leave' ? <LeaveCalendar /> : <Report project={project} />}
     </div>
   );
 }
