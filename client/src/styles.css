@@ -1809,3 +1809,5 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .tl-grow, .tl-sub { cursor: default; }
 .tl-grow:hover .tl-label, .tl-sub:hover .tl-label { background: color-mix(in srgb, var(--accent) 6%, var(--sunken)); }
 .tl-sub .tl-label { background: var(--surface); }
+
+.ub-sprint { width: auto; min-width: 230px; max-width: 320px; }

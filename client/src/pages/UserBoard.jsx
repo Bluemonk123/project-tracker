@@ -102,11 +102,15 @@ function WorkModal({ data, work, setWork, onClose }) {
 export default function UserBoard() {
   const { toast } = useApp();
   const today = shift(0);
-  const [from, setFrom] = useState(today);
+  // dates and sprint: empty = let the server choose (it opens on the running Internal sprint and its dates)
+  const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [sprintId, setSprintId] = useState(''); // '' = default sprint, '0' = all sprints, else a sprint id
   const [work, setWork] = useState(null); // { user: id | null, filter: 'all' | 'assigned' | 'closed' | 'pending' } — the Work and hours window
-  const range = { from, to: to || from };
-  const { data, loading, error, reload } = useLoad(() => api.get('/user-board' + qs(range)), [range.from, range.to]);
+  const query = { sprint_id: sprintId, from, to: from ? (to || from) : '' };
+  const { data, loading, error, reload } = useLoad(() => api.get('/user-board' + qs(query)), [query.sprint_id, query.from, query.to]);
+  const range = { from: data?.from || from, to: data?.to || to || from };
+  const pickSprint = (v) => { setSprintId(v || '0'); setFrom(''); setTo(''); };
   const presets = [['Today', today, ''], ['Yesterday', shift(-1), ''], ['This week', weekStart(), today], ['This month', monthStart(), today]];
   const saveCapacity = async (u, v) => {
     const h = v === '' ? null : Number(v);
@@ -114,6 +118,7 @@ export default function UserBoard() {
     try { await api.put(`/user-board/capacity/${u.id}`, { daily_hours: h }); toast(`Daily capacity saved for ${u.name}`); reload(); } catch (e) { toast(e.message, 'error'); }
   };
   const single = range.from === range.to;
+  const sp = data?.sprint;
 
   return (
     <div className="content">
@@ -125,23 +130,30 @@ export default function UserBoard() {
         <BoardSwitch current="user" />
       </div>
       <div className="row wrap ub-filters">
-        <label className="row small soft" style={{ gap: 6 }}>From <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value || today)} /></label>
-        <label className="row small soft" style={{ gap: 6 }}>To <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} aria-label="To (leave empty for a single day)" /></label>
-        {to && <button type="button" className="btn sm ghost" onClick={() => setTo('')}>Single day</button>}
+        <select className="ub-sprint" value={data ? String(data.sprint_id || '') : sprintId} onChange={(e) => pickSprint(e.target.value)} aria-label="Sprint">
+          <option value="">All sprints</option>
+          {(data?.sprints || []).map(s => <option key={s.id} value={s.id}>SPR-{s.id} · {s.name}{s.id === data.default_sprint_id ? ' (active)' : ''}</option>)}
+        </select>
+        <label className="row small soft" style={{ gap: 6 }}>From <input type="date" value={range.from || ''} max={range.to || undefined} onChange={(e) => { setFrom(e.target.value || today); setTo(range.to); }} /></label>
+        <label className="row small soft" style={{ gap: 6 }}>To <input type="date" value={range.to || ''} min={range.from} onChange={(e) => { setFrom(range.from); setTo(e.target.value); }} aria-label="To" /></label>
+        {!single && <button type="button" className="btn sm ghost" onClick={() => { setFrom(range.from); setTo(range.from); }}>Single day</button>}
         <span className="ub-presets">
-          {presets.map(([l, f, t]) => <button key={l} type="button" className={`chip${from === f && to === t ? ' active' : ''}`} onClick={() => { setFrom(f); setTo(t); }}>{l}</button>)}
+          {presets.map(([l, f, t]) => <button key={l} type="button" className={`chip${range.from === f && range.to === (t || f) ? ' active' : ''}`} onClick={() => { setFrom(f); setTo(t || f); }}>{l}</button>)}
         </span>
       </div>
       <ErrorBox error={error} />
       {loading && !data ? <Loading /> : data && <>
         <section className="panel">
-          <div className="panel-head"><div className="actions" style={{ order: 2 }}><button type="button" className="btn sm" onClick={() => setWork({ user: null, filter: 'all' })}><Icon name="timer" size={14} />All work and hours</button></div><h3>People <span className="xs muted" style={{ fontWeight: 400 }}>{single ? fmtDate(range.from, { year: true }) : `${fmtDate(range.from)} – ${fmtDate(range.to, { year: true })}`}</span></h3></div>
+          <div className="panel-head"><div className="actions" style={{ order: 2 }}><button type="button" className="btn sm" onClick={() => setWork({ user: null, filter: 'all' })}><Icon name="timer" size={14} />All work and hours</button></div><h3>People <span className="xs muted" style={{ fontWeight: 400 }}>{sp ? `SPR-${sp.id} · ` : ''}{single ? fmtDate(range.from, { year: true }) : `${fmtDate(range.from)} – ${fmtDate(range.to, { year: true })}`}{` · ${data.working_days} working day${data.working_days === 1 ? '' : 's'}`}</span></h3></div>
           {!data.users.length ? <Empty small>No task activity or hours in this time.</Empty> : (
             <div className="table-wrap">
               <table className="table ub-table">
                 <thead><tr>
                   <th>User</th><th>Roles</th><th className="num">Tasks assigned</th><th className="num">Closed</th><th className="num">Pending</th>
-                  <th className="num">Daily capacity</th><th className="num" title={single ? 'Hours used on this day' : 'Hours used ÷ days worked'}>Utilization {single ? '' : <span className="xs muted">(per day worked)</span>}</th>
+                  <th className="num">Daily Capacity</th>
+                  <th className="num" title={single ? 'Hours used on this day' : 'Average hours per working day in these dates (up to today)'}>Daily Utilization {single ? '' : <span className="xs muted">(avg)</span>}</th>
+                  <th className="num" title={sp ? `${sp.days_to_date} of ${sp.days_total} working days so far × daily capacity` : 'Choose a sprint'}>Sprint Capacity</th>
+                  <th className="num" title="Hours on the sprint's tasks during the sprint, against sprint capacity so far">Sprint Utilization</th>
                 </tr></thead>
                 <tbody>
                   {data.users.map(u => {
@@ -162,8 +174,13 @@ export default function UserBoard() {
                         <td className="num">
                           <div className="ub-util"><span>{h2(u.utilization)}</span><span className={`xs ${pct > 100 ? 'danger-text' : 'muted'}`}>{pct}%</span></div>
                           <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, pct)}%` }} className={pct > 100 ? 'over' : ''} /></div>
-                          {!single && <div className="xs muted">{h2(u.hours)} over {u.days_worked} day{u.days_worked === 1 ? '' : 's'}</div>}
+                          {!single && <div className="xs muted">{h2(u.hours)} over {data.working_days} working day{data.working_days === 1 ? '' : 's'}</div>}
                         </td>
+                        <td className="num">{sp ? <>{h2(u.sprint_capacity)}{sp.running && <div className="xs muted">of {h2(u.sprint_capacity_total)} · to date</div>}</> : <span className="muted">—</span>}</td>
+                        <td className="num">{sp ? (() => { const sPct = u.sprint_capacity ? Math.round((u.sprint_hours / u.sprint_capacity) * 100) : 0; return <>
+                          <div className="ub-util"><span>{h2(u.sprint_hours)}</span><span className={`xs ${sPct > 100 ? 'danger-text' : 'muted'}`}>{sPct}%</span></div>
+                          <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, sPct)}%` }} className={sPct > 100 ? 'over' : ''} /></div>
+                        </>; })() : <span className="muted">—</span>}</td>
                       </tr>
                     );
                   })}

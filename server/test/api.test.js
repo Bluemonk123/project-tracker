@@ -1473,3 +1473,25 @@ test('timelines: off for roles until given, admin sees tasks with estimated and 
   const tot = t.totals.find(x => x.project_id === p.id);
   assert.equal(tot.estimated, 4); assert.equal(tot.spent, 1.5);
 });
+
+test('user board: opens on the running Internal sprint; sprint capacity and utilization count the sprint\'s tasks', async () => {
+  const p = (await admin.post('/projects', { name: 'Sprint Board P', identifier: 'SBP' })).data;
+  const me = (await admin.get('/auth/me')).data.user;
+  const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const other = (await admin.post('/sprints', { name: 'SignOff sprint', start_date: d(-3), end_date: d(5), project_ids: [p.id] })).data;
+  const internal = (await admin.post('/sprints', { name: 'Internal Sprint Test', start_date: d(-3), end_date: d(5), project_ids: [p.id] })).data;
+  assert.ok(internal.id && other.id, JSON.stringify(internal));
+  const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'in sprint', assignee_id: me.id, sprint_id: internal.id })).data;
+  const b = (await admin.post('/work-packages', { project_id: p.id, subject: 'other sprint', assignee_id: me.id, sprint_id: other.id })).data;
+  await admin.post('/time-entries', { wp_id: a.id, hours: 3, spent_on: d(0) });
+  await admin.post('/time-entries', { wp_id: b.id, hours: 5, spent_on: d(0) });
+  const ub = (await admin.get('/user-board')).data;
+  assert.equal(ub.default_sprint_id, internal.id, 'opens on the Internal sprint');
+  assert.equal(ub.sprint_id, internal.id);
+  const row = ub.users.find(u => u.id === me.id);
+  assert.equal(row.sprint_hours, 3, 'only the sprint\'s tasks');
+  assert.ok(row.sprint_capacity > 0 && row.sprint_capacity_total >= row.sprint_capacity);
+  const all = (await admin.get('/user-board?sprint_id=0&from=' + d(0))).data;
+  assert.equal(all.sprint_id, null);
+  assert.ok(all.users.find(u => u.id === me.id).hours >= 8, 'all sprints: every hour that day');
+});
