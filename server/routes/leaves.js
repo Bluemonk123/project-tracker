@@ -19,7 +19,13 @@ r.get('/leaves', (req, res) => {
   if (/^\d+$/.test(req.query.user_id || '')) { where.push('l.user_id = ?'); args.push(Number(req.query.user_id)); }
   const leaves = all(`SELECT l.id, l.user_id, u.name AS user_name, l.day, l.portion, l.type, l.note, l.created_by, c.name AS created_by_name
     FROM leaves l JOIN users u ON u.id = l.user_id LEFT JOIN users c ON c.id = l.created_by WHERE ${where.join(' AND ')} ORDER BY l.day, u.name`, ...args);
-  res.json({ from, to, leaves, types: LEAVE_TYPES, can_manage_others: forOthers(req), me: req.user.id });
+  // the product teams and their members: the calendar's rows
+  const teams = all('SELECT id, name FROM teams ORDER BY name COLLATE NOCASE').map(t => ({
+    ...t, members: all(`SELECT u.id, u.name FROM team_members tm JOIN users u ON u.id = tm.user_id
+      WHERE tm.team_id = ? AND u.status = 'active' ORDER BY tm.position IS NULL, tm.position, u.name COLLATE NOCASE`, t.id),
+  }));
+  const present = all('SELECT user_id, day, first_at, last_at FROM attendance WHERE day BETWEEN ? AND ?', from, to);
+  res.json({ from, to, leaves, present, teams, types: LEAVE_TYPES, can_manage_others: forOthers(req), me: req.user.id });
 });
 
 r.post('/leaves', (req, res) => {
@@ -27,6 +33,7 @@ r.post('/leaves', (req, res) => {
   const userId = b.user_id ? Number(b.user_id) : req.user.id;
   if (userId !== req.user.id && !forOthers(req)) fail(403, 'You can only add your own leave.');
   if (!get("SELECT id FROM users WHERE id = ? AND status = 'active'", userId)) fail(404, 'Person not found.');
+  if (!get('SELECT 1 FROM team_members WHERE user_id = ?', userId)) fail(400, 'Leave is kept for product team members only. Add the person to a team on the Teams page first.');
   const from = String(b.from || ''); const to = String(b.to || b.from || '');
   if (!DAY.test(from) || !DAY.test(to) || to < from) fail(400, 'Choose the leave dates (From, and To on or after it).');
   const days = workingDayList(from, to);

@@ -28,6 +28,7 @@ import signoffRoutes, { linkSignoffTasks } from './routes/signoff.js';
 import userBoardRoutes from './routes/userboard.js';
 import timelineRoutes from './routes/timelines.js';
 import leaveRoutes from './routes/leaves.js';
+import { markPresent } from './leaves.js';
 import { syncPublicRoutes, syncLocalRoutes, syncAdminRoutes, writeLocalSyncToken } from './routes/sync.js';
 import { startTimers, cronHandler } from './cron.js';
 import { rememberOrigin } from './notifymail.js';
@@ -88,6 +89,7 @@ export function createApp() {
   api.use(syncPublicRoutes); // production: full backup with the sync key (no sign-in)
   api.use(syncLocalRoutes); // staging: load it, from this computer only
   api.use(requireAuth);
+  api.use(markPresent); // signed-in use marks the person present for the day (Time → Leave)
   api.use(adminRoutes);
   api.use(backupCopyRoutes);
   api.use(fullBackupRoutes);

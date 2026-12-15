@@ -14,7 +14,7 @@ const monthDays = (ym) => { const [y, m] = ym.split('-').map(Number); const n = 
 const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const x = new Date(Date.UTC(y, m - 1 + d, 1)); return `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}`; };
 
 export default function LeaveCalendar() {
-  const { activeUsers, me } = useApp();
+  const { me } = useApp();
   const now = new Date();
   const [ym, setYm] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`);
   const days = useMemo(() => monthDays(ym), [ym]);
@@ -32,13 +32,21 @@ export default function LeaveCalendar() {
   }, [data]);
   const holidays = new Map((cal.data?.holidays || []).map(h => [h.day, h.name]));
   const off = new Set(cal.data?.off_days || [0, 6]);
-  const people = useMemo(() => {
-    const list = [...(activeUsers || [])];
-    // people with leave this month first, then everyone else; me at the very top
-    return list.sort((a, b) => (b.id === myId) - (a.id === myId) || (byUser.has(b.id) - byUser.has(a.id)) || a.name.localeCompare(b.name));
-  }, [activeUsers, byUser, myId]);
-  const canEdit = (uid) => uid === myId || data?.can_manage_others;
-  const openAdd = (uid, day) => setForm({ user_id: String(uid || myId), from: day || today, to: day || today, portion: 'full', type: 'Casual', note: '' });
+  // rows: the product teams and their members (a person in two teams shows under the first)
+  const teams = useMemo(() => {
+    const seenIds = new Set();
+    return (data?.teams || []).map(t => ({ ...t, members: t.members.filter(m => (seenIds.has(m.id) ? false : (seenIds.add(m.id), true))) })).filter(t => t.members.length);
+  }, [data]);
+  const teamPeople = useMemo(() => teams.flatMap(t => t.members), [teams]);
+  const inTeam = (uid) => teamPeople.some(m => m.id === uid);
+  const present = useMemo(() => {
+    const m = new Map();
+    for (const x of data?.present || []) { if (!m.has(x.user_id)) m.set(x.user_id, new Map()); m.get(x.user_id).set(x.day, x); }
+    return m;
+  }, [data]);
+  const timeOf = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const canEdit = (uid) => inTeam(uid) && (uid === myId || data?.can_manage_others);
+  const openAdd = (uid, day) => setForm({ user_id: String(uid && inTeam(uid) ? uid : (inTeam(myId) ? myId : teamPeople[0]?.id || '')), from: day || today, to: day || today, portion: 'full', type: 'Casual', note: '' });
   const save = async (e) => {
     e.preventDefault();
     const ok = await run(() => api.post('/leaves', form), 'Leave saved');
@@ -57,11 +65,11 @@ export default function LeaveCalendar() {
         <button type="button" className="btn sm icon" onClick={() => setYm(shiftMonth(ym, -1))} aria-label="Previous month"><Icon name="chevronLeft" size={14} /></button>
         <b style={{ minWidth: 150, textAlign: 'center' }}>{monthLabel}</b>
         <button type="button" className="btn sm icon" onClick={() => setYm(shiftMonth(ym, 1))} aria-label="Next month"><Icon name="chevronRight" size={14} /></button>
-        <span className="lv-legend">{Object.entries(TYPE_COLOR).map(([t, c]) => <span key={t}><i style={{ background: c }} />{t}</span>)}<span><i className="half" />Half day</span></span>
+        <span className="lv-legend">{Object.entries(TYPE_COLOR).map(([t, c]) => <span key={t}><i style={{ background: c }} />{t}</span>)}<span><i className="half" />Half day</span><span><b className="lv-present-key">✓</b>Present (signed in)</span></span>
         <span className="spacer" />
-        <button type="button" className="btn primary" onClick={() => openAdd(myId)}><Icon name="plus" />Add leave</button>
+        {(inTeam(myId) || data?.can_manage_others) && <button type="button" className="btn primary" onClick={() => openAdd(myId)}><Icon name="plus" />Add leave</button>}
       </div>
-      <p className="soft small" style={{ margin: 0 }}>Leave is left out of each person's capacity on the User Board, Task Board and Timelines. Week off days and holidays (shaded) come from the Working calendar. Click a day to add leave, or a leave to remove it.</p>
+      <p className="soft small" style={{ margin: 0 }}>Product team members only (Teams page). Signing in marks a person present for the whole day. Leave is added with Add leave (or by clicking a day) and is left out of each person's capacity on the User Board, Task Board and Timelines. Week off days and holidays (shaded) come from the Working calendar.</p>
       <ErrorBox error={error} />
       {loading && !data ? <Loading /> : (
         <div className="panel lv-wrap">
@@ -73,32 +81,41 @@ export default function LeaveCalendar() {
                   {days.map(d => { const wd = new Date(`${d}T00:00:00Z`).getUTCDay(); return (
                     <th key={d} className={`${off.has(wd) ? 'off' : ''}${holidays.has(d) ? ' hol' : ''}${d === today ? ' today' : ''}`} title={holidays.get(d) || undefined}><b>{Number(d.slice(8))}</b><i>{'SMTWTFS'[wd]}</i></th>
                   ); })}
-                  <th className="num">Days</th>
+                  <th className="num" title="Days present this month">Present</th>
+                  <th className="num" title="Leave days this month">Leave</th>
                 </tr>
               </thead>
               <tbody>
-                {people.map(u => (
+                {!teams.length && <tr><td className="lv-name muted" colSpan={days.length + 3}>No product teams yet. Add people to a team on the Teams page.</td></tr>}
+                {teams.map(t => [
+                  <tr key={`t${t.id}`} className="lv-team"><td className="lv-name" colSpan={days.length + 3}><b>{t.name}</b> <span className="xs muted">{t.members.length}</span></td></tr>,
+                  ...t.members.map(u => (
                   <tr key={u.id} className={u.id === myId ? 'me' : ''}>
                     <td className="lv-name">{u.name}{u.id === myId && <span className="xs muted"> (you)</span>}</td>
                     {days.map(d => {
                       const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
                       const closed = off.has(wd) || holidays.has(d);
                       const l = byUser.get(u.id)?.get(d);
+                      const pr = present.get(u.id)?.get(d);
                       return (
                         <td key={d} className={`${closed ? 'off' : ''}${d === today ? ' today' : ''}`}>
                           {l ? (
                             <button type="button" className={`lv-chip${l.portion < 1 ? ' half' : ''}`} style={{ '--lc': TYPE_COLOR[l.type] || '#3B6EA8' }}
                               title={`${l.type}${l.portion < 1 ? ' · half day' : ''}${l.note ? ` · ${l.note}` : ''}${canEdit(u.id) ? ' — click to remove' : ''}`}
                               onClick={() => canEdit(u.id) && remove(l)} disabled={!canEdit(u.id) || busy}>{l.portion < 1 ? '½' : l.type[0]}</button>
+                          ) : pr ? (
+                            <span className="lv-present" title={`Present · first seen ${timeOf(pr.first_at)}, last seen ${timeOf(pr.last_at)}`}>✓</span>
                           ) : !closed && canEdit(u.id) ? (
                             <button type="button" className="lv-add" onClick={() => openAdd(u.id, d)} aria-label={`Add leave for ${u.name} on ${fmtDate(d)}`} />
                           ) : null}
                         </td>
                       );
                     })}
+                    <td className="num small">{present.get(u.id)?.size || ''}</td>
                     <td className="num small">{totalFor(u.id) || ''}</td>
                   </tr>
-                ))}
+                  )),
+                ])}
               </tbody>
             </table>
           </div>
@@ -113,7 +130,7 @@ export default function LeaveCalendar() {
           <form id="leave-form" className="form-grid" onSubmit={save}>
             <Field label="Person">
               <select value={form.user_id} disabled={!data?.can_manage_others} onChange={(e) => setForm({ ...form, user_id: e.target.value })}>
-                {(data?.can_manage_others ? activeUsers : activeUsers.filter(u => u.id === myId)).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {(data?.can_manage_others ? teamPeople : teamPeople.filter(u => u.id === myId)).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </Field>
             <Field label="Type">

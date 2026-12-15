@@ -1524,3 +1524,16 @@ test('leave: people add their own, week off days skipped, capacity on the User B
   const one = list.find(l => l.day !== mon);
   assert.equal((await dev.del(`/leaves/${one.id}`)).status, 200);
 });
+
+test('attendance: using the app marks a person present for the day; leave only for product team members', async () => {
+  const devMe = (await dev.get('/auth/me')).data.user;
+  await dev.get('/projects');
+  const t = new Date(); const day = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const r = (await admin.get(`/leaves?from=${day}&to=${day}`)).data;
+  assert.ok(r.present.some(p => p.user_id === devMe.id && p.day === day), 'dev present today');
+  assert.ok(Array.isArray(r.teams));
+  const { run } = await import('../db.js');
+  const lone = run("INSERT INTO users(name, email, password_hash, status) VALUES('No Team', 'noteam@example.com', 'x', 'active')").id;
+  const res = await admin.post('/leaves', { user_id: lone, from: day });
+  assert.equal(res.status, 400, 'not in a product team');
+});

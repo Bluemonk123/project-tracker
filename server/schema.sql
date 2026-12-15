@@ -649,3 +649,12 @@ CREATE TABLE IF NOT EXISTS leaves (
   UNIQUE (user_id, day)
 );
 CREATE INDEX IF NOT EXISTS idx_leaves_day ON leaves(day);
+
+-- Attendance: a person counts as present for the whole day once they use the app that day (first and last seen).
+CREATE TABLE IF NOT EXISTS attendance (
+  user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day      TEXT NOT NULL,          -- YYYY-MM-DD (server's local date)
+  first_at TEXT NOT NULL,
+  last_at  TEXT NOT NULL,
+  PRIMARY KEY (user_id, day)
+);

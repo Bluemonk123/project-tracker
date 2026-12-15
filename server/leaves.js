@@ -1,5 +1,6 @@
 // Leave days and per-person capacity: working days (week off days and holidays left out) minus leave, × daily hours.
-import { all } from './db.js';
+import { all, run } from './db.js';
+import { todayISO } from './util.js';
 import { calendar, isWorkingDay, holidaySet } from './calendar.js';
 
 export const LEAVE_TYPES = ['Casual', 'Sick', 'Planned', 'Other'];
@@ -30,4 +31,23 @@ export function leaveDays(map, userId, a, b, cal = calendar(), hol = holidaySet(
   let n = 0;
   for (const [d, p] of days) if (d >= a && d <= b && isWorkingDay(d, cal, hol)) n += p;
   return n;
+}
+
+// Present: the first request a signed-in person makes on a day marks them present for that whole day
+// (remembered in memory, so the database is touched about once a day per person; last seen every 10 minutes).
+const seen = new Map(); // user id → { day, at }
+export function markPresent(req, _res, next) {
+  try {
+    const uid = req.user?.id;
+    if (uid) {
+      const day = todayISO(); const now = Date.now(); const s = seen.get(uid);
+      if (!s || s.day !== day || now - s.at > 10 * 60 * 1000) {
+        const at = new Date().toISOString();
+        run(`INSERT INTO attendance(user_id, day, first_at, last_at) VALUES(?,?,?,?)
+          ON CONFLICT(user_id, day) DO UPDATE SET last_at = excluded.last_at`, uid, day, at, at);
+        seen.set(uid, { day, at: now });
+      }
+    }
+  } catch { /* never block a request over attendance */ }
+  next();
 }
