@@ -434,22 +434,6 @@ export default function KanbanBoard({ project }) {
             <input type="date" value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} />
           </label>
           </>}
-          <label className="kb-field"><span>Requestor</span>
-            <select value={requester} onChange={(e) => set({ requester: e.target.value })}>
-              <option value="">All requestors</option>
-              {requester && !(reqLoad.data || []).some(x => x.name.toLowerCase() === requester.toLowerCase()) && <option value={requester}>{requester}</option>}
-              {(reqLoad.data || []).map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
-            </select>
-          </label>
-          <label className="kb-field"><span>Team Member</span>
-            <select value={employee} onChange={(e) => set({ member: e.target.value, employee: '' })}>
-              <option value="">All team members</option>
-              <option value="me">Me</option>
-              <option value="none">Unassigned</option>
-              {boardPeople.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-              {/^\d+$/.test(employee) && !(teamsLoad.data || []).some(t => t.members.some(m => String(m.id) === employee)) && <option value={employee}>{people.find(u => String(u.id) === employee)?.name || 'Selected person'}</option>}
-            </select>
-          </label>
           {!project && (
             <div className="kb-field"><span>Projects</span>
               <ProjectMultiSelect value={projectIds} onChange={(ids) => set({ project: ids.join(','), ...(ids.length === 1 && ids[0] === oneProject ? {} : { version: '' }), sprint: '' })} />
@@ -467,6 +451,22 @@ export default function KanbanBoard({ project }) {
             <select value={typeId} onChange={(e) => set({ type: e.target.value })}>
               <option value="">All types</option>
               {meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <label className="kb-field"><span>Team Member</span>
+            <select value={employee} onChange={(e) => set({ member: e.target.value, employee: '' })}>
+              <option value="">All team members</option>
+              <option value="me">Me</option>
+              <option value="none">Unassigned</option>
+              {boardPeople.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+              {/^\d+$/.test(employee) && !(teamsLoad.data || []).some(t => t.members.some(m => String(m.id) === employee)) && <option value={employee}>{people.find(u => String(u.id) === employee)?.name || 'Selected person'}</option>}
+            </select>
+          </label>
+          <label className="kb-field"><span>Requestor</span>
+            <select value={requester} onChange={(e) => set({ requester: e.target.value })}>
+              <option value="">All requestors</option>
+              {requester && !(reqLoad.data || []).some(x => x.name.toLowerCase() === requester.toLowerCase()) && <option value={requester}>{requester}</option>}
+              {(reqLoad.data || []).map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
             </select>
           </label>
           <label className="kb-field kb-narrow"><span>Location</span>

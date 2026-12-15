@@ -162,10 +162,13 @@ export default function UserBoard() {
           </div>
         </div>
         <div className="kb-filters ub-kbf" role="group" aria-label="User Board filters">
-          <label className="kb-field"><span>Requestor</span>
-            <select value={f.requester} onChange={(e) => setF({ requester: e.target.value })}>
-              <option value="">All requestors</option>
-              {(reqLoad.data || []).map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+          <div className="kb-field"><span>Projects</span>
+            <ProjectMultiSelect value={idList(f.project)} onChange={(ids) => setF({ project: ids.join(',') })} />
+          </div>
+          <label className="kb-field kb-narrow"><span>Type</span>
+            <select value={f.type} onChange={(e) => setF({ type: e.target.value })}>
+              <option value="">All types</option>
+              {meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </label>
           <label className="kb-field"><span>Team Member</span>
@@ -175,13 +178,10 @@ export default function UserBoard() {
               {boardPeople.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
           </label>
-          <div className="kb-field"><span>Projects</span>
-            <ProjectMultiSelect value={idList(f.project)} onChange={(ids) => setF({ project: ids.join(',') })} />
-          </div>
-          <label className="kb-field kb-narrow"><span>Type</span>
-            <select value={f.type} onChange={(e) => setF({ type: e.target.value })}>
-              <option value="">All types</option>
-              {meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <label className="kb-field"><span>Requestor</span>
+            <select value={f.requester} onChange={(e) => setF({ requester: e.target.value })}>
+              <option value="">All requestors</option>
+              {(reqLoad.data || []).map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
             </select>
           </label>
           <label className="kb-field kb-narrow"><span>Location</span>
