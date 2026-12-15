@@ -1,8 +1,10 @@
 // User Board: for a day or a date range, each person's tasks (assigned / closed / pending, counted from what happened
 // to tasks in that time), their daily capacity and the hours they used; below, the work behind those hours.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BoardSwitch from '../components/BoardSwitch.jsx';
+import { sprintWhen, SprintPicker, ProjectMultiSelect, idList } from './SprintPlanning.jsx';
+import { LOCATIONS } from './WpDetail.jsx';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import { Loading, ErrorBox, Empty, Person, StatusPill, Modal } from '../components/ui.jsx';
@@ -108,8 +110,22 @@ export default function UserBoard() {
   const [to, setTo] = useState('');
   const [sprintId, setSprintId] = useState(''); // '' = default sprint, '0' = all sprints, else a sprint id
   const [work, setWork] = useState(null); // { user: id | null, filter: 'all' | 'assigned' | 'closed' | 'pending' } — the Work and hours window
-  const query = { sprint_id: sprintId, from, to: from ? (to || from) : '' };
-  const { data, loading, error, reload } = useLoad(() => api.get('/user-board' + qs(query)), [query.sprint_id, query.from, query.to]);
+  // the Sprint Board's filters
+  const [f, setFAll] = useState({ requester: '', member: '', project: '', type: '', location: '' });
+  const setF = (patch) => setFAll(x => ({ ...x, ...patch }));
+  const { meta } = useApp();
+  const query = { sprint_id: sprintId, from, to: from ? (to || from) : '', requester: f.requester, member: f.member, project_id: f.project, type_id: f.type, location: f.location };
+  const { data, loading, error, reload } = useLoad(() => api.get('/user-board' + qs(query)), Object.values(query));
+  const sl = useLoad(() => api.get('/sprints'), []);
+  const sprints = sl.data?.sprints || [];
+  const sprint = data?.sprint_id ? sprints.find(x => x.id === data.sprint_id) || null : null;
+  const reqLoad = useLoad(() => api.get('/work-packages-requesters'), []);
+  const teamsLoad = useLoad(() => api.get('/teams'), []);
+  const boardPeople = useMemo(() => {
+    const byId = new Map();
+    for (const t of teamsLoad.data || []) for (const m of t.members) if (!byId.has(m.id)) byId.set(m.id, { id: m.id, name: m.name });
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [teamsLoad.data]);
   const range = { from: data?.from || from, to: data?.to || to || from };
   const pickSprint = (v) => { setSprintId(v || '0'); setFrom(''); setTo(''); };
   const presets = [['Today', today, ''], ['Yesterday', shift(-1), ''], ['This week', weekStart(), today], ['This month', monthStart(), today]];
@@ -122,26 +138,71 @@ export default function UserBoard() {
   const sp = data?.sprint;
 
   return (
-    <div className="content">
-      <div className="page-head">
-        <div className="grow">
+    <div className="content wide kb">
+      {/* same header as the Sprint Board: title, sprint bar with the switcher, then the filters */}
+      <div className="kb-head">
+        <div className="kb-titlebar">
           <h1>User Board</h1>
-          <p className="soft small" style={{ margin: 0 }}>Who worked on what and for how long. Tasks count when something was done to them in the chosen time; hours come from work timers and logged time.</p>
+          <div className="kb-sprint" role="group" aria-label="Sprint">
+            <SprintPicker sprints={sprints} value={data ? data.sprint_id : null} currentId={sl.data?.current_id} noneLabel="All sprints: people by dates"
+              onChange={(id) => pickSprint(id ? String(id) : '0')} />
+            {sprint ? (
+              <span className="kb-sprint-info">
+                {sprint.id === data?.default_sprint_id && <b>Active sprint</b>}
+                <span>{sprintWhen(sprint)}</span>
+                <span>{sprint.done}/{sprint.total} done</span>
+                {sprint.goal && <span className="ellipsis" title={sprint.goal}>Goal: {sprint.goal}</span>}
+              </span>
+            ) : <span className="kb-sprint-info muted">All sprints: everything in the chosen dates.</span>}
+            <span className="spacer" />
+            <Link to="/time?tab=leave" className="btn sm" title="Who is away when"><Icon name="calendar" size={13} />Leave calendar</Link>
+            <BoardSwitch current="user" />
+          </div>
         </div>
-        <Link to="/time?tab=leave" className="btn sm" title="Who is away when"><Icon name="calendar" size={14} />Leave calendar</Link>
-        <BoardSwitch current="user" />
-      </div>
-      <div className="row wrap ub-filters">
-        <select className="ub-sprint" value={data ? String(data.sprint_id || '') : sprintId} onChange={(e) => pickSprint(e.target.value)} aria-label="Sprint">
-          <option value="">All sprints</option>
-          {(data?.sprints || []).map(s => <option key={s.id} value={s.id}>SPR-{s.id} · {s.name}{s.id === data.default_sprint_id ? ' (active)' : ''}</option>)}
-        </select>
-        <label className="row small soft" style={{ gap: 6 }}>From <input type="date" value={range.from || ''} max={range.to || undefined} onChange={(e) => { setFrom(e.target.value || today); setTo(range.to); }} /></label>
-        <label className="row small soft" style={{ gap: 6 }}>To <input type="date" value={range.to || ''} min={range.from} onChange={(e) => { setFrom(range.from); setTo(e.target.value); }} aria-label="To" /></label>
-        {!single && <button type="button" className="btn sm ghost" onClick={() => { setFrom(range.from); setTo(range.from); }}>Single day</button>}
-        <span className="ub-presets">
-          {presets.map(([l, f, t]) => <button key={l} type="button" className={`chip${range.from === f && range.to === (t || f) ? ' active' : ''}`} onClick={() => { setFrom(f); setTo(t || f); }}>{l}</button>)}
-        </span>
+        <div className="kb-filters ub-kbf" role="group" aria-label="User Board filters">
+          <label className="kb-field"><span>Requestor</span>
+            <select value={f.requester} onChange={(e) => setF({ requester: e.target.value })}>
+              <option value="">All requestors</option>
+              {(reqLoad.data || []).map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
+            </select>
+          </label>
+          <label className="kb-field"><span>Team Member</span>
+            <select value={f.member} onChange={(e) => setF({ member: e.target.value })}>
+              <option value="">All team members</option>
+              <option value="me">Me</option>
+              {boardPeople.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </label>
+          <div className="kb-field"><span>Projects</span>
+            <ProjectMultiSelect value={idList(f.project)} onChange={(ids) => setF({ project: ids.join(',') })} />
+          </div>
+          <label className="kb-field kb-narrow"><span>Type</span>
+            <select value={f.type} onChange={(e) => setF({ type: e.target.value })}>
+              <option value="">All types</option>
+              {meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <label className="kb-field kb-narrow"><span>Location</span>
+            <select value={f.location} onChange={(e) => setF({ location: e.target.value })}>
+              <option value="">All locations</option>
+              {Object.entries(LOCATIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              <option value="none">Not set</option>
+            </select>
+          </label>
+          {Object.values(f).some(Boolean) && <button className="btn sm ghost" onClick={() => setFAll({ requester: '', member: '', project: '', type: '', location: '' })}>Reset</button>}
+          <span className="spacer" />
+          <div className="kb-field ub-dates"><span>Dates {sprint ? '(within the sprint)' : ''}</span>
+            <div className="row" style={{ gap: 6 }}>
+              <input type="date" value={range.from || ''} max={range.to || undefined} onChange={(e) => { setFrom(e.target.value || today); setTo(range.to); }} aria-label="From" />
+              <span className="soft">–</span>
+              <input type="date" value={range.to || ''} min={range.from} onChange={(e) => { setFrom(range.from); setTo(e.target.value); }} aria-label="To" />
+              <select value="" onChange={(e) => { const p = presets.find(x => x[0] === e.target.value); if (p) { setFrom(p[1]); setTo(p[2] || p[1]); } }} aria-label="Quick dates" className="ub-quick">
+                <option value="">Quick…</option>
+                {presets.map(([l]) => <option key={l} value={l}>{l}</option>)}
+              </select>
+            </div>
+          </div>
+        </div>
       </div>
       <ErrorBox error={error} />
       {loading && !data ? <Loading /> : data && <>

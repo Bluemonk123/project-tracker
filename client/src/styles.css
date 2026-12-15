@@ -1838,3 +1838,8 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .lv-chip:disabled { cursor: default; }
 .lv-add { width: 100%; height: 100%; border: 0; background: none; cursor: pointer; padding: 0; }
 .lv-add:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.kb-field.ub-dates { flex: none; max-width: none; }
+.ub-dates input[type=date] { width: 140px; min-width: 140px; }
+.ub-quick { width: 120px; min-width: 120px; }
+.kb-filters.ub-kbf { flex-wrap: wrap; row-gap: 10px; }
+.ub-kbf .kb-field:not(.ub-dates) { min-width: 170px; }
