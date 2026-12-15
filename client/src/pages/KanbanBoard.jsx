@@ -276,13 +276,17 @@ function TicketCard({ t, draggable, onDragStart, onDragEnd, dragging, canOpen, o
 }
 
 export default function KanbanBoard({ project }) {
-  const { activeUsers, projects, user, meta } = useApp();
+  const { activeUsers, projects, user, meta, can } = useApp();
   const [sp, setSp] = useSearchParams();
   const def = thisWeek();
   const from = sp.get('from') || def.from;
   const to = sp.get('to') || def.to;
   // Team Member: whose tasks (assignee); Requestor: who asked for them ("Requested by")
-  const employee = sp.get('member') || sp.get('employee') || '';
+  // Team Member opens on "Me" for team members; managers (workload reports, administrators) see everyone.
+  // Choosing "All team members" is kept in the address as member=all.
+  const isManager = can('reports.view');
+  const memberParam = sp.get('member') ?? sp.get('employee');
+  const employee = memberParam === 'all' ? '' : memberParam || (isManager ? '' : 'me');
   const requester = sp.get('requester') || '';
   const teamsLoad = useLoad(() => api.get('/teams'), []);
   // everyone in a team, once each (A–Z), by full name
@@ -454,7 +458,7 @@ export default function KanbanBoard({ project }) {
             </select>
           </label>
           <label className="kb-field"><span>Team Member</span>
-            <select value={employee} onChange={(e) => set({ member: e.target.value, employee: '' })}>
+            <select value={employee} onChange={(e) => set({ member: e.target.value || (isManager ? '' : 'all'), employee: '' })}>
               <option value="">All team members</option>
               <option value="me">Me</option>
               <option value="none">Unassigned</option>
@@ -477,7 +481,7 @@ export default function KanbanBoard({ project }) {
             </select>
           </label>
           {!sprintId && <label className="check small kb-undated"><input type="checkbox" checked={undated} onChange={(e) => set({ undated: e.target.checked ? '' : '0' })} /><span>Show open items<br />without dates</span></label>}
-          {(employee || requester || (!project && projectId) || (!sprintId && (!isThisWeek || !undated)) || typeId || location || sprintParam || versionId) && (
+          {((employee && !(employee === 'me' && !isManager && !memberParam)) || requester || (!project && projectId) || (!sprintId && (!isThisWeek || !undated)) || typeId || location || sprintParam || versionId) && (
             <button className="btn sm ghost" onClick={() => setSp({}, { replace: true })}>Reset</button>
           )}
           <span className="spacer" />
