@@ -1458,6 +1458,39 @@ test('work timer: start, pause, resume, stop records hours; closing the task sto
   assert.equal((await admin.get(`/user-board?from=${tdIso}`)).data.users.find(u => u.id === me.id).capacity, 7.5);
 });
 
+test('work timer: closing stops it, reopening puts it back on Paused with its hours; board cards carry my timer; filters take several values', async () => {
+  const { run } = await import('../db.js');
+  const p = (await admin.post('/projects', { name: 'Timers 2', identifier: 'TIM2' })).data;
+  const meta = (await admin.get('/meta')).data;
+  const closed = meta.statuses.find(s => s.name === 'Closed').id;
+  const open = meta.statuses.find(s => s.name === 'New').id;
+  const me = (await admin.get('/auth/me')).data.user;
+  const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'reopen me', assignee_id: me.id, requested_by: 'Rinku' })).data;
+  const b = (await admin.post('/work-packages', { project_id: p.id, subject: 'other one', requested_by: 'Arpit' })).data;
+  await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' });
+  run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date(Date.now() - 3600 * 1000).toISOString(), a.id);
+  const d = new Date(); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let board = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}`)).data;
+  assert.equal(board.rows.find(w => w.id === a.id).my_timer.state, 'running', 'card shows my running timer');
+  assert.equal(board.rows.find(w => w.id === b.id).my_timer, null);
+  await admin.patch(`/work-packages/${a.id}`, { status_id: closed });
+  let wp = (await admin.get(`/work-packages/${a.id}`)).data;
+  assert.equal(wp.timer.state, 'stopped'); assert.equal(wp.spent_hours, 1); assert.ok(wp.closed_on);
+  await admin.patch(`/work-packages/${a.id}`, { status_id: open });
+  wp = (await admin.get(`/work-packages/${a.id}`)).data;
+  assert.equal(wp.timer.state, 'paused', 'reopened: back to Paused'); assert.equal(wp.timer.seconds, 3600, 'keeps the time worked');
+  assert.equal(wp.spent_hours, 1, 'hours already logged are not doubled');
+  assert.equal((await admin.post(`/work-packages/${a.id}/timer`, { action: 'resume' })).data.timer.state, 'running');
+  // several values in one filter
+  board = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}&requested_by=${encodeURIComponent('Rinku|Arpit')}`)).data;
+  assert.equal(board.rows.length, 2);
+  board = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}&assignee_id=me,none`)).data;
+  assert.equal(board.rows.length, 2);
+  board = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}&assignee_id=none`)).data;
+  assert.deepEqual(board.rows.map(w => w.id), [b.id]);
+  assert.equal((await admin.get(`/user-board?member=me,${me.id}&requester=${encodeURIComponent('Rinku|Arpit')}&location=none,staging`)).status, 200);
+});
+
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
   assert.equal((await dev.get('/timelines')).status, 403, 'off by default');
   const p = (await admin.post('/projects', { name: 'Timeline P', identifier: 'TLP' })).data;

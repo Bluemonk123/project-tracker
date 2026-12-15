@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask } from '../timers.js';
+import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask, reopenTimersForTask, myTimers } from '../timers.js';
 import { get, all, run, tx } from '../db.js';
 import { need, can, fail, visibleProjectIds, parseList } from '../access.js';
 import { requireText, dateOrNull, intOrNull, numOrNull, notify, mentionedUserIds, todayISO } from '../util.js';
@@ -230,15 +230,32 @@ r.get('/board', (req, res) => {
   )`);
   // (the last line: open work that is overdue stays on the board until it is done)
   if (!sprintId) params.push(q.to, q.from, q.undated === '0' ? 0 : 1, q.from, q.to, q.from);
-  if (q.assignee_id === 'me') { where.push('wp.assignee_id = ?'); params.push(req.user.id); }
-  else if (q.assignee_id === 'none') where.push('wp.assignee_id IS NULL');
-  else if (/^\d+$/.test(q.assignee_id || '')) { where.push('wp.assignee_id = ?'); params.push(Number(q.assignee_id)); }
-  if (norm(q.requested_by)) { where.push('LOWER(TRIM(wp.requested_by)) = ?'); params.push(norm(q.requested_by).toLowerCase()); } // Requestor filter
-  if (/^\d+$/.test(q.type_id || '')) { where.push('wp.type_id = ?'); params.push(Number(q.type_id)); }
+  // filters take one value or several (comma separated; requestors separated by |)
+  const many = (v, sep = ',') => String(v || '').split(sep).map(x => x.trim()).filter(Boolean);
+  const anyOf = (parts) => { if (parts.length) where.push(`(${parts.join(' OR ')})`); };
+  { // Team Member: me, none (unassigned) or people
+    const parts = [];
+    for (const a of many(q.assignee_id)) {
+      if (a === 'me') { parts.push('wp.assignee_id = ?'); params.push(req.user.id); }
+      else if (a === 'none') parts.push('wp.assignee_id IS NULL');
+      else if (/^\d+$/.test(a)) { parts.push('wp.assignee_id = ?'); params.push(Number(a)); }
+    }
+    anyOf(parts);
+  }
+  { // Requestor
+    const names = many(q.requested_by, '|').map(n => norm(n).toLowerCase()).filter(Boolean).slice(0, 50);
+    if (names.length) { where.push(`LOWER(TRIM(wp.requested_by)) IN (${names.map(() => '?').join(',')})`); params.push(...names); }
+  }
+  { const types = many(q.type_id).filter(x => /^\d+$/.test(x)).map(Number);
+    if (types.length) { where.push(`wp.type_id IN (${types.map(() => '?').join(',')})`); params.push(...types); } }
   if (q.version_id === 'none') where.push('wp.version_id IS NULL');
   else if (/^\d+$/.test(q.version_id || '')) { where.push('wp.version_id = ?'); params.push(Number(q.version_id)); }
-  if (q.location === 'none') where.push('wp.location IS NULL');
-  else if (['local', 'staging', 'production', 'external'].includes(q.location)) { where.push('wp.location = ?'); params.push(q.location); }
+  { const parts = [];
+    for (const l of many(q.location)) {
+      if (l === 'none') parts.push('wp.location IS NULL');
+      else if (['local', 'staging', 'production', 'external'].includes(l)) { parts.push('wp.location = ?'); params.push(l); }
+    }
+    anyOf(parts); }
   const rows = all(`${BASE_SELECT} WHERE ${where.join(' AND ')}
                     ORDER BY wp.due_date IS NULL, wp.due_date, pr.position DESC, wp.id LIMIT 2000`, ...params)
     .map(w => ({ ...w, can_edit: canEditWp(req, w), can_log: can(req, 'time.log', w.project_id) }));
@@ -250,6 +267,9 @@ r.get('/board', (req, res) => {
     const ids = rows.map(w => w.id).join(',');
     const assigned = new Map(all(`SELECT wp_id, MAX(created_at) AS at FROM journals WHERE wp_id IN (${ids}) AND changes LIKE '%"assignee_id"%' GROUP BY wp_id`).map(x => [x.wp_id, x.at]));
     for (const w of rows) w.assigned_at = w.assignee_id ? (assigned.get(w.id) || w.created_at) : null;
+    // the signed-in person's work timer on each card (play / pause / stop on the board)
+    const mine = myTimers(rows.map(w => w.id), req.user.id);
+    for (const w of rows) w.my_timer = mine.get(w.id) || null;
   }
   // hours logged on each task within the board's date range
   if (rows.length && q.from && q.to) {
@@ -727,7 +747,10 @@ export function updateWp(req, wp, body) {
       const nowClosed = !!get('SELECT is_closed FROM statuses WHERE id = ?', changes.status_id[1])?.is_closed;
       if (nowClosed && !wp.is_closed) run("UPDATE work_packages SET closed_on = date('now', 'localtime') WHERE id = ?", wp.id);
       if (nowClosed) stopTimersForTask(wp.id); // closing a task stops its work timers and records the hours
-      if (!nowClosed && wp.is_closed) run('UPDATE work_packages SET closed_on = NULL WHERE id = ?', wp.id);
+      if (!nowClosed && wp.is_closed) {
+        run('UPDATE work_packages SET closed_on = NULL WHERE id = ?', wp.id);
+        reopenTimersForTask(wp.id); // reopened: the timers go back to Paused, ready to Resume
+      }
     }
     const note = body.notes ? String(body.notes) : null;
     const meaningful = Object.keys(changes).filter(k => k !== 'position');

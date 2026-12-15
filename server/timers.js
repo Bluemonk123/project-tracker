@@ -61,11 +61,11 @@ export function resumeTimer(wp, userId) {
 
 // Finish a timer: the last running stretch is logged (earlier stretches were logged at each pause), and the
 // timer records its stop time and total hours.
-export function finishTimer(t, comment = 'Work timer') {
+export function finishTimer(t, comment = 'Work timer', byClose = false) {
   const secs = elapsed(t);
   const entryId = logStretch(t, comment);
   const hours = Math.round((secs / 3600) * 100) / 100;
-  run("UPDATE wp_timers SET state = 'stopped', seconds = ?, run_started_at = NULL, stopped_at = ?, hours = ?, time_entry_id = COALESCE(?, time_entry_id) WHERE id = ?", secs, new Date().toISOString(), hours, entryId, t.id);
+  run("UPDATE wp_timers SET state = 'stopped', seconds = ?, run_started_at = NULL, stopped_at = ?, hours = ?, time_entry_id = COALESCE(?, time_entry_id), closed_stop = ? WHERE id = ?", secs, new Date().toISOString(), hours, entryId, byClose ? 1 : 0, t.id);
 }
 
 export function stopTimer(wp, userId) {
@@ -75,5 +75,21 @@ export function stopTimer(wp, userId) {
 
 // The task reached a closed status: every running or paused timer on it stops and is recorded.
 export function stopTimersForTask(wpId) {
-  for (const t of all("SELECT * FROM wp_timers WHERE wp_id = ? AND state IN ('running','paused')", wpId)) finishTimer(t, 'Work timer (task closed)');
+  for (const t of all("SELECT * FROM wp_timers WHERE wp_id = ? AND state IN ('running','paused')", wpId)) finishTimer(t, 'Work timer (task closed)', true);
+}
+
+// The task was reopened (moved out of Closed / Rejected): each timer the closing stopped goes back to Paused with its
+// hours kept, so the person can Resume where they left off. Hours already logged stay logged.
+export function reopenTimersForTask(wpId) {
+  for (const t of all("SELECT * FROM wp_timers WHERE wp_id = ? AND state = 'stopped' AND closed_stop = 1 ORDER BY id DESC", wpId)) {
+    if (activeTimer(wpId, t.user_id)) continue;
+    run("UPDATE wp_timers SET state = 'paused', stopped_at = NULL, hours = NULL, closed_stop = 0, run_started_at = NULL WHERE id = ?", t.id);
+  }
+  run("UPDATE wp_timers SET closed_stop = 0 WHERE wp_id = ? AND closed_stop = 1", wpId);
+}
+
+// The signed-in person's timer on each of these tasks (running or paused), for the board cards.
+export function myTimers(wpIds, userId) {
+  if (!wpIds.length) return new Map();
+  return new Map(all(`SELECT * FROM wp_timers WHERE user_id = ? AND state IN ('running','paused') AND wp_id IN (${wpIds.map(() => '?').join(',')}) ORDER BY id`, userId, ...wpIds).map(t => [t.wp_id, timerView(t)]));
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BoardSwitch from '../components/BoardSwitch.jsx';
-import { sprintWhen, SprintPicker, ProjectMultiSelect, idList } from './SprintPlanning.jsx';
+import { sprintWhen, SprintPicker, ProjectMultiSelect, MultiSelect, splitList, idList } from './SprintPlanning.jsx';
 import { LOCATIONS } from './WpDetail.jsx';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
@@ -165,32 +165,22 @@ export default function UserBoard() {
           <div className="kb-field"><span>Projects</span>
             <ProjectMultiSelect value={idList(f.project)} onChange={(ids) => setF({ project: ids.join(',') })} />
           </div>
-          <label className="kb-field kb-narrow"><span>Type</span>
-            <select value={f.type} onChange={(e) => setF({ type: e.target.value })}>
-              <option value="">All types</option>
-              {meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </label>
-          <label className="kb-field"><span>Team Member</span>
-            <select value={f.member} onChange={(e) => setF({ member: e.target.value })}>
-              <option value="">All team members</option>
-              <option value="me">Me</option>
-              {boardPeople.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
-          <label className="kb-field"><span>Requestor</span>
-            <select value={f.requester} onChange={(e) => setF({ requester: e.target.value })}>
-              <option value="">All requestors</option>
-              {(reqLoad.data || []).map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
-            </select>
-          </label>
-          <label className="kb-field kb-narrow"><span>Location</span>
-            <select value={f.location} onChange={(e) => setF({ location: e.target.value })}>
-              <option value="">All locations</option>
-              {Object.entries(LOCATIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              <option value="none">Not set</option>
-            </select>
-          </label>
+          <div className="kb-field"><span>Type</span>
+            <MultiSelect label="Type" allLabel="All types" noun="types" value={splitList(f.type)} onChange={(v) => setF({ type: v.join(',') })}
+              options={meta.types.map(t => ({ value: String(t.id), label: t.name, color: t.color }))} />
+          </div>
+          <div className="kb-field"><span>Team Member</span>
+            <MultiSelect label="Team Member" allLabel="All team members" noun="people" value={splitList(f.member)} onChange={(v) => setF({ member: v.join(',') })}
+              options={[{ value: 'me', label: 'Me' }, ...boardPeople.map(m => ({ value: String(m.id), label: m.name }))]} />
+          </div>
+          <div className="kb-field"><span>Requestor</span>
+            <MultiSelect label="Requestor" allLabel="All requestors" noun="requestors" value={splitList(f.requester, '|')} onChange={(v) => setF({ requester: v.join('|') })}
+              options={(reqLoad.data || []).map(x => ({ value: x.name, label: x.name }))} />
+          </div>
+          <div className="kb-field"><span>Location</span>
+            <MultiSelect label="Location" allLabel="All locations" noun="locations" value={splitList(f.location)} onChange={(v) => setF({ location: v.join(',') })}
+              options={[...Object.entries(LOCATIONS).map(([k, l]) => ({ value: k, label: l })), { value: 'none', label: 'Not set' }]} />
+          </div>
           {Object.values(f).some(Boolean) && <button className="btn sm ghost" onClick={() => setFAll({ requester: '', member: '', project: '', type: '', location: '' })}>Reset</button>}
         </div>
       </div>

@@ -13,7 +13,7 @@ import { SlaBadge } from './tickets/common.jsx';
 import TicketScreen from './tickets/TicketScreen.jsx';
 import ConvertTicketModal from './tickets/ConvertTicketModal.jsx';
 import { LOCATIONS } from './WpDetail.jsx';
-import { sprintWhen, SprintPicker, SprintSchedule, EndModal, useVersions, ProjectMultiSelect, idList } from './SprintPlanning.jsx';
+import { sprintWhen, SprintPicker, SprintSchedule, EndModal, useVersions, ProjectMultiSelect, MultiSelect, splitList, idList } from './SprintPlanning.jsx';
 import { addDays, diffDays, fmtDate, startOfWeek, today, parseDate } from '../lib/format.js';
 
 const h = (n) => `${Math.round((n || 0) * 100) / 100} h`;
@@ -204,7 +204,42 @@ function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSpri
   );
 }
 
-function Card({ w, onDragStart, onDragEnd, dragging }) {
+// Play / Pause / Stop for the signed-in person's work timer, on a board card (same timer as the task panel).
+function CardTimer({ w, onChanged }) {
+  const { toast } = useApp();
+  const [t, setT] = useState(w.my_timer);
+  const [busy, setBusy] = useState(false);
+  const [, tick] = useState(0);
+  useEffect(() => { setT(w.my_timer); }, [w.my_timer]);
+  const running = t?.state === 'running', paused = t?.state === 'paused';
+  useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
+  if (w.is_closed || !(w.can_log || w.can_edit)) return null;
+  const secs = t ? t.seconds + (running && t.run_started_at ? (Date.now() - Date.parse(t.run_started_at)) / 1000 : 0) : 0;
+  const clock = `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}`;
+  const act = async (e, action) => {
+    e.stopPropagation(); e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api.post(`/work-packages/${w.id}/timer`, { action });
+      setT(r.timer && r.timer.state !== 'stopped' ? r.timer : null);
+      if (action === 'stop') toast(`${w.key}: timer stopped, ${r.timer?.seconds ? (r.timer.seconds / 3600).toFixed(2) : '0'} h recorded`);
+      onChanged?.(); // starting one timer pauses any other of yours; stop / pause add the hours to Spent
+    } catch (err) { toast(err.message, 'error'); }
+    setBusy(false);
+  };
+  const stopEv = { onClick: (e) => e.stopPropagation(), onMouseDown: (e) => e.stopPropagation(), onKeyDown: (e) => e.stopPropagation(), draggable: false, onDragStart: (e) => { e.preventDefault(); e.stopPropagation(); } };
+  return (
+    <span className={`kb-tm${running ? ' running' : paused ? ' paused' : ' idle'}`} {...stopEv}>
+      {(running || paused) && <span className="kb-tm-clock" title={running ? 'Timer running' : 'Timer paused'}>{clock}</span>}
+      {running
+        ? <button type="button" className="kb-tm-btn" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause the timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={13} /></button>
+        : <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume the timer' : 'Start the timer'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={13} /></button>}
+      {(running || paused) && <button type="button" className="kb-tm-btn stop" disabled={busy} onClick={(e) => act(e, 'stop')} title="Stop and record the hours" aria-label={`Stop timer on ${w.key}`}><Icon name="stop" size={13} /></button>}
+    </span>
+  );
+}
+
+function Card({ w, onDragStart, onDragEnd, dragging, onTimer }) {
   const openTask = useOpenTask();
   const overdue = !w.is_closed && w.due_date && w.due_date < today();
   const dates = cardDates(w);
@@ -220,6 +255,7 @@ dates && `Dates ${dates}${overdue ? ' (overdue)' : ''}`, `Logged ${hrs(spent)} o
       onDragEnd={onDragEnd}>
       <div className="kb-top">
         <span className="kb-project">{w.project_name}</span>
+        <CardTimer w={w} onChanged={onTimer} />
       </div>
       <div className="kb-title">{w.subject}</div>
       <div className="kb-line">
@@ -451,35 +487,25 @@ export default function KanbanBoard({ project }) {
               </select>
             </label>
           )}
-          <label className="kb-field kb-narrow"><span>Type</span>
-            <select value={typeId} onChange={(e) => set({ type: e.target.value })}>
-              <option value="">All types</option>
-              {meta.types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </label>
-          <label className="kb-field"><span>Team Member</span>
-            <select value={employee} onChange={(e) => set({ member: e.target.value || (isManager ? '' : 'all'), employee: '' })}>
-              <option value="">All team members</option>
-              <option value="me">Me</option>
-              <option value="none">Unassigned</option>
-              {boardPeople.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-              {/^\d+$/.test(employee) && !(teamsLoad.data || []).some(t => t.members.some(m => String(m.id) === employee)) && <option value={employee}>{people.find(u => String(u.id) === employee)?.name || 'Selected person'}</option>}
-            </select>
-          </label>
-          <label className="kb-field"><span>Requestor</span>
-            <select value={requester} onChange={(e) => set({ requester: e.target.value })}>
-              <option value="">All requestors</option>
-              {requester && !(reqLoad.data || []).some(x => x.name.toLowerCase() === requester.toLowerCase()) && <option value={requester}>{requester}</option>}
-              {(reqLoad.data || []).map(x => <option key={x.name} value={x.name}>{x.name}</option>)}
-            </select>
-          </label>
-          <label className="kb-field kb-narrow"><span>Location</span>
-            <select value={location} onChange={(e) => set({ location: e.target.value })}>
-              <option value="">All locations</option>
-              {Object.entries(LOCATIONS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              <option value="none">Not set</option>
-            </select>
-          </label>
+          <div className="kb-field"><span>Type</span>
+            <MultiSelect label="Type" allLabel="All types" noun="types" value={splitList(typeId)} onChange={(v) => set({ type: v.join(',') })}
+              options={meta.types.map(t => ({ value: String(t.id), label: t.name, color: t.color }))} />
+          </div>
+          <div className="kb-field"><span>Team Member</span>
+            <MultiSelect label="Team Member" allLabel="All team members" noun="people" value={splitList(employee)}
+              onChange={(v) => set({ member: v.join(',') || (isManager ? '' : 'all'), employee: '' })}
+              options={[{ value: 'me', label: 'Me' }, { value: 'none', label: 'Unassigned' },
+                ...boardPeople.map(m => ({ value: String(m.id), label: m.name })),
+                ...splitList(employee).filter(id => /^\d+$/.test(id) && !boardPeople.some(m => String(m.id) === id)).map(id => ({ value: id, label: people.find(u => String(u.id) === id)?.name || 'Selected person' }))]} />
+          </div>
+          <div className="kb-field"><span>Requestor</span>
+            <MultiSelect label="Requestor" allLabel="All requestors" noun="requestors" value={splitList(requester, '|')} onChange={(v) => set({ requester: v.join('|') })}
+              options={(reqLoad.data || []).map(x => ({ value: x.name, label: x.name }))} />
+          </div>
+          <div className="kb-field"><span>Location</span>
+            <MultiSelect label="Location" allLabel="All locations" noun="locations" value={splitList(location)} onChange={(v) => set({ location: v.join(',') })}
+              options={[...Object.entries(LOCATIONS).map(([k, l]) => ({ value: k, label: l })), { value: 'none', label: 'Not set' }]} />
+          </div>
           {!sprintId && <label className="check small kb-undated"><input type="checkbox" checked={undated} onChange={(e) => set({ undated: e.target.checked ? '' : '0' })} /><span>Show open items<br />without dates</span></label>}
           {((employee && !(employee === 'me' && !isManager && !memberParam)) || requester || (!project && projectId) || (!sprintId && (!isThisWeek || !undated)) || typeId || location || sprintParam || versionId) && (
             <button className="btn sm ghost" onClick={() => setSp({}, { replace: true })}>Reset</button>
@@ -544,7 +570,7 @@ export default function KanbanBoard({ project }) {
                   )}
                 </div>
                 <div className="kb-cards">
-                  {items.map(w => <Card key={w.id} w={w} dragging={dragId === w.id} onDragStart={setDragId} onDragEnd={() => { setDragId(null); setOver(null); }} />)}
+                  {items.map(w => <Card key={w.id} w={w} dragging={dragId === w.id} onDragStart={setDragId} onDragEnd={() => { setDragId(null); setOver(null); }} onTimer={reload} />)}
                   {!items.length && <div className="kb-empty">{needle ? 'No matching cards' : sprintId ? 'Nothing here in this sprint' : 'Nothing here for this period'}</div>}
                 </div>
               </section>
@@ -576,7 +602,7 @@ export default function KanbanBoard({ project }) {
         <NewWpModal projectId={project?.id || oneProject || undefined} title={`New task in ${adding.name}`}
           defaults={{
             status_id: adding.statuses[0].id,
-            assignee_id: employee === 'me' ? user.id : /^\d+$/.test(employee) ? Number(employee) : null,
+            assignee_id: employee === 'me' ? user.id : /^\d+$/.test(employee) ? Number(employee) : null, // one person chosen: new tasks go to them
             ...(sprintId ? {} : { start_date: from, due_date: to }),
             ...(addSprint ? { sprint_id: addSprint.id } : {}),
           }}

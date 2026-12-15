@@ -50,13 +50,17 @@ r.get('/user-board', (req, res) => {
   const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
   const nums = (v) => String(v || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
   let sprintSql = sprint ? ' AND wp.sprint_id = ' + Number(sprint.id) : '';
-  if (req.query.requester) sprintSql += ` AND lower(wp.requested_by) = lower(${q(String(req.query.requester).slice(0, 200))})`;
+  const many = (v, sep = ',') => String(v || '').split(sep).map(x => x.trim()).filter(Boolean);
+  const reqs = many(req.query.requester, '|').slice(0, 50);
+  if (reqs.length) sprintSql += ` AND lower(trim(wp.requested_by)) IN (${reqs.map(r => `lower(${q(r.slice(0, 200))})`).join(',')})`;
   const pf = nums(req.query.project_id).filter(id => ids.includes(id));
   if (pf.length) sprintSql += ` AND wp.project_id IN (${pf.join(',')})`;
-  if (nums(req.query.type_id).length) sprintSql += ` AND wp.type_id = ${nums(req.query.type_id)[0]}`;
-  if (req.query.location === 'none') sprintSql += ' AND wp.location IS NULL';
-  else if (/^[a-z_]{1,30}$/.test(req.query.location || '')) sprintSql += ` AND wp.location = ${q(req.query.location)}`;
-  const member = req.query.member === 'me' ? req.user.id : nums(req.query.member)[0] || null;
+  if (nums(req.query.type_id).length) sprintSql += ` AND wp.type_id IN (${nums(req.query.type_id).join(',')})`;
+  const locs = many(req.query.location).filter(l => /^[a-z_]{1,30}$/.test(l));
+  if (locs.length) sprintSql += ` AND (${locs.map(l => (l === 'none' ? 'wp.location IS NULL' : `wp.location = ${q(l)}`)).join(' OR ')})`;
+  // Team Member: one or several people (me = the signed-in person)
+  const memberSet = new Set(many(req.query.member).map(m => (m === 'me' ? req.user.id : Number(m))).filter(n => Number.isInteger(n) && n > 0));
+  const member = memberSet.size ? memberSet : null;
   const sprintInfo = sprint ? (() => {
     const end = sprint.ended_at ? sprint.end_date : (sprint.end_date < today ? sprint.end_date : today);
     return { ...sprint, days_total: workingDays(sprint.start_date, sprint.end_date), days_to_date: sprint.start_date > today ? 0 : workingDays(sprint.start_date, end), running: !sprint.ended_at && sprint.start_date <= today && sprint.end_date >= today };
@@ -136,7 +140,7 @@ r.get('/user-board', (req, res) => {
       sprint_capacity_total: sprintInfo ? Math.round(Math.max(0, sprintInfo.days_total - sprintLeaveTotal) * (u.daily_hours ?? hoursPerDay) * 100) / 100 : null,
       sprint_hours: sprintInfo ? Math.round((sprintHours.get(u.id) || 0) * 100) / 100 : null,
     };
-  }).filter(x => (!member || x.id === member) && (x.assigned || x.hours || x.sprint_hours || x.leave_days || req.query.all === '1'));
+  }).filter(x => (!member || member.has(x.id)) && (x.assigned || x.hours || x.sprint_hours || x.leave_days || req.query.all === '1'));
 
   // the work behind the hours, newest first
   const lastAssigned = `(SELECT MAX(j.created_at) FROM journals j WHERE j.wp_id = wp.id AND j.changes LIKE '%"assignee_id"%')`;
@@ -155,7 +159,7 @@ r.get('/user-board', (req, res) => {
     WHERE te.project_id IN (${ph}) AND te.spent_on BETWEEN ? AND ? AND COALESCE(te.comment, '') NOT LIKE 'Work timer%'${sprintSql}
     ORDER BY te.spent_on DESC, te.id DESC LIMIT 2000`, ...ids, from, to)
     .map(e => ({ kind: 'manual', ...e, state: 'logged', start: e.spent_on, stop: null }));
-  const sessions = [...timers, ...manual].filter(x => !member || x.user_id === member).sort((a, b) => String(b.start).localeCompare(String(a.start)));
+  const sessions = [...timers, ...manual].filter(x => !member || member.has(x.user_id)).sort((a, b) => String(b.start).localeCompare(String(a.start)));
   // details of every task the tables mention (also those with no time yet), for the person's work window
   const wanted = [...new Set([...rows.flatMap(u => u.task_ids), ...sessions.map(x => x.wp_id)])];
   const tasks = {};

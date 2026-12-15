@@ -133,6 +133,57 @@ export function ProjectMultiSelect({ value, onChange, allLabel = 'All projects',
     </div>
   );
 }
+// Pick several values from a list (checkbox list with search), styled like the project picker.
+// options: [{ value, label, color? }]; value: array of values; empty = all.
+export function MultiSelect({ options, value, onChange, allLabel, label, noun = 'selected' }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const has = (v) => value.includes(v);
+  const chosen = options.filter(o => has(o.value));
+  const extra = value.filter(v => !options.some(o => o.value === v)); // chosen earlier, not in the list now
+  const n = chosen.length + extra.length;
+  const text = !n ? allLabel : n === 1 ? (chosen[0]?.label || extra[0]) : `${n} ${noun}`;
+  const needle = q.trim().toLowerCase();
+  const list = options.filter(o => !needle || String(o.label).toLowerCase().includes(needle));
+  const toggle = (v) => onChange(has(v) ? value.filter(x => x !== v) : [...value, v]);
+  return (
+    <div className="proj-multi" ref={ref}>
+      <button type="button" className={`proj-multi-btn${n ? ' on' : ''}`} onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={label}
+        title={[...chosen.map(o => o.label), ...extra].join(', ') || allLabel}>
+        <span className="ellipsis">{text}</span><Icon name="chevronDown" size={15} />
+      </button>
+      {open && (
+        <div className="proj-multi-pop" role="listbox" aria-multiselectable="true">
+          {options.length > 6 && <input type="search" placeholder={`Search ${String(label).toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />}
+          <div className="proj-multi-list">
+            {list.map(o => (
+              <label key={o.value} className="proj-multi-opt">
+                <input type="checkbox" checked={has(o.value)} onChange={() => toggle(o.value)} />
+                {o.color && <span className="proj-dot" style={{ background: o.color }} />}<span className="ellipsis grow">{o.label}</span>
+              </label>
+            ))}
+            {!list.length && <div className="xs muted" style={{ padding: 8 }}>Nothing matches.</div>}
+          </div>
+          <div className="proj-multi-foot">
+            <button type="button" className="btn xs ghost" onClick={() => onChange([])} disabled={!value.length}>Clear</button>
+            <button type="button" className="btn xs ghost" onClick={() => onChange(list.map(o => o.value))}>Select all</button>
+            <span className="spacer" />
+            <button type="button" className="btn xs primary" onClick={() => setOpen(false)}>Done</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+// several values in one URL parameter: comma separated (requestor names use |, as a name may hold a comma)
+export const splitList = (v, sep = ',') => String(v || '').split(sep).filter(Boolean);
 export const idList = (v) => String(v || '').split(',').map(Number).filter(Boolean);
 
 // Start day / End day with Start now and End now, for a sprint that has not started (Sprint Planning and the Task Board).

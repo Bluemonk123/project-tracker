@@ -572,9 +572,8 @@ export function boardTickets(req, assignee) {
   const now = Date.now(), hours = slaHours();
   // a ticket already converted into a task shows as that task, not here
   let rows = all(`${BASE_SELECT} WHERE t.status <> 'solved' AND (t.wp_id IS NULL OR NOT EXISTS (SELECT 1 FROM work_packages w WHERE w.id = t.wp_id))`).map(t => decorate(t, now, hours));
-  if (assignee === 'me') rows = rows.filter(t => t.assignee_id === req.user.id);
-  else if (assignee === 'none') rows = rows.filter(t => !t.assignee_id);
-  else if (/^\d+$/.test(assignee || '')) rows = rows.filter(t => t.assignee_id === Number(assignee));
+  const who = String(assignee || '').split(',').filter(Boolean); // one or several: me, none, people
+  if (who.length) rows = rows.filter(t => who.some(a => (a === 'me' && t.assignee_id === req.user.id) || (a === 'none' && !t.assignee_id) || (/^\d+$/.test(a) && t.assignee_id === Number(a))));
   const rank = { breached: 0, warn: 1, ok: 2, paused: 3, none: 4 }, prio = { urgent: 0, high: 1, normal: 2 };
   rows.sort((a, b) => rank[a.sla.state] - rank[b.sla.state] || prio[a.priority] - prio[b.priority] || a.raised_on.localeCompare(b.raised_on));
   return rows.slice(0, 200).map(t => ({
