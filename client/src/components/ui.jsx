@@ -212,7 +212,7 @@ export function Markdown({ text, className = '' }) {
 }
 
 // Textarea with preview and @mentions
-export function MarkdownEditor({ value, onChange, placeholder, rows = 6, autoFocus, onSubmitShortcut, mentionUsers }) {
+export function MarkdownEditor({ value, onChange, placeholder, rows = 6, autoFocus, onSubmitShortcut, mentionUsers, plain = false }) {
   const { activeUsers } = useApp();
   const pool = mentionUsers || activeUsers;
   const [tab, setTab] = useState('write');
@@ -247,12 +247,12 @@ export function MarkdownEditor({ value, onChange, placeholder, rows = 6, autoFoc
   };
   return (
     <div>
-      <div className="editor-tabs">
+      {!plain && <div className="editor-tabs">
         <button type="button" className={tab === 'write' ? 'active' : ''} onClick={() => setTab('write')}>Write</button>
         <button type="button" className={tab === 'preview' ? 'active' : ''} onClick={() => setTab('preview')}>Preview</button>
         <span className="xs muted" style={{ marginLeft: 'auto', alignSelf: 'center' }}>Markdown works here. Type @ to mention someone.</span>
-      </div>
-      {tab === 'write' ? (
+      </div>}
+      {plain || tab === 'write' ? (
         <div className="editor-wrap">
           {mention && matches.length > 0 && (
             <div className="mention-pop" role="listbox">

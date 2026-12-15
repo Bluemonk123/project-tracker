@@ -453,7 +453,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 {solNotes.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
                 {!solNotes.length && <p className="small muted" style={{ margin: '2px 0 8px' }}>No notes yet. Write how the task was solved: what was changed or checked.</p>}
                 {can.comment && <>
-                  <MarkdownEditor value={note} onChange={setNote} rows={3} placeholder="Add a solution note. Type @ to notify anyone." onSubmitShortcut={postNote} />
+                  <MarkdownEditor value={note} onChange={setNote} rows={3} placeholder="Add a solution note. Type @ to notify anyone." onSubmitShortcut={postNote} plain />
                   <div className="row" style={{ marginTop: 6 }}><button className="btn primary sm" disabled={busy || !note.trim()} onClick={postNote}>Add note</button><span className="xs muted">Ctrl + Enter to save. People you @mention are notified.</span></div>
                 </>}
               </div>}
@@ -500,7 +500,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 {!talk.length && <p className="small muted" style={{ margin: '4px 0 8px' }}>No comments yet.</p>}
                 {can.comment && (
                   <div className="wp-comment-box">
-                    <MarkdownEditor value={comment} onChange={setComment} rows={3} placeholder="Write a comment. Type @ to notify someone." onSubmitShortcut={postComment} mentionUsers={members.length ? members : undefined} />
+                    <MarkdownEditor value={comment} onChange={setComment} rows={3} placeholder="Write a comment. Type @ to notify someone." onSubmitShortcut={postComment} mentionUsers={members.length ? members : undefined} plain />
                     <div className="row" style={{ marginTop: 6 }}><button className="btn primary sm" disabled={busy || !comment.trim()} onClick={postComment}>Comment</button><span className="xs muted">Ctrl + Enter to send.</span></div>
                   </div>
                 )}
