@@ -41,8 +41,9 @@ r.get('/user-board', (req, res) => {
   const defaultSprint = running.find(s => /internal/i.test(s.name)) || running[0] || null;
   const sprintParam = req.query.sprint_id;
   const sprint = sprintParam === undefined || sprintParam === '' ? defaultSprint : (sprints.find(s => s.id === Number(sprintParam)) || null);
-  let from = DAY.test(req.query.from || '') ? req.query.from : (sprint ? sprint.start_date : today);
-  let to = DAY.test(req.query.to || '') ? req.query.to : (req.query.from ? from : sprint ? (sprint.end_date < today || sprint.start_date > today ? sprint.end_date : today) : from);
+  // dates: the sprint so far; with All sprints, this month so far
+  let from = DAY.test(req.query.from || '') ? req.query.from : (sprint ? sprint.start_date : `${today.slice(0, 8)}01`);
+  let to = DAY.test(req.query.to || '') ? req.query.to : (req.query.from ? from : sprint ? (sprint.end_date < today || sprint.start_date > today ? sprint.end_date : today) : today);
   if (to < from) [from, to] = [to, from];
   const single = from === to;
   // the Sprint Board's filters: Requestor, Team Member, Projects, Type, Location (values are made safe below)

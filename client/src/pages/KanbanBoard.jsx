@@ -360,7 +360,7 @@ export default function KanbanBoard({ project }) {
 
   const columns = data?.columns || [];
   // quick find across the cards on the board (subject, ID, ticket number, assignee)
-  const [find, setFind] = useState('');
+  const find = ''; // the Find box was removed; the matching below is kept for a possible return
   const needle = find.trim().toLowerCase();
   const matches = (...vals) => !needle || vals.some(v => String(v ?? '').toLowerCase().includes(needle));
   const rows = (data?.rows || []).filter(r => matches(r.subject, r.key, r.assignee_name, r.project_name, r.ticket_no));
@@ -481,9 +481,6 @@ export default function KanbanBoard({ project }) {
             <button className="btn sm ghost" onClick={() => setSp({}, { replace: true })}>Reset</button>
           )}
           <span className="spacer" />
-          <label className="kb-field kb-find"><span>Find</span>
-            <input type="search" placeholder="Subject, ID or person" value={find} onChange={(e) => setFind(e.target.value)} />
-          </label>
         </div>
       </div>
 

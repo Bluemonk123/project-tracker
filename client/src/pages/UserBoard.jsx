@@ -190,18 +190,6 @@ export default function UserBoard() {
             </select>
           </label>
           {Object.values(f).some(Boolean) && <button className="btn sm ghost" onClick={() => setFAll({ requester: '', member: '', project: '', type: '', location: '' })}>Reset</button>}
-          <span className="spacer" />
-          <div className="kb-field ub-dates"><span>Dates {sprint ? '(within the sprint)' : ''}</span>
-            <div className="row" style={{ gap: 6 }}>
-              <input type="date" value={range.from || ''} max={range.to || undefined} onChange={(e) => { setFrom(e.target.value || today); setTo(range.to); }} aria-label="From" />
-              <span className="soft">–</span>
-              <input type="date" value={range.to || ''} min={range.from} onChange={(e) => { setFrom(range.from); setTo(e.target.value); }} aria-label="To" />
-              <select value="" onChange={(e) => { const p = presets.find(x => x[0] === e.target.value); if (p) { setFrom(p[1]); setTo(p[2] || p[1]); } }} aria-label="Quick dates" className="ub-quick">
-                <option value="">Quick…</option>
-                {presets.map(([l]) => <option key={l} value={l}>{l}</option>)}
-              </select>
-            </div>
-          </div>
         </div>
       </div>
       <ErrorBox error={error} />
