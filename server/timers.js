@@ -1,6 +1,7 @@
 // Work timers on tasks: Start → Pause / Resume → Stop. Each person has their own timer per task; starting one pauses
 // any other running timer of theirs. Stopping (or the task reaching a closed status) records the start and stop time
-// and the worked hours, and logs those hours as time spent on the task (so Spent and the User Board include them).
+// and the worked hours. Each running stretch is logged as time spent on the day(s) it ran, when it is paused or stopped
+// (so Spent, the User Board and Timelines put the hours on the right days).
 import { get, all, run } from './db.js';
 
 const nowIso = () => new Date().toISOString();
@@ -17,8 +18,25 @@ export const lastTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE wp
 
 export const timerView = (t) => (t ? { id: t.id, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: elapsed(t), run_started_at: t.state === 'running' ? t.run_started_at : null } : null);
 
+// Log one running stretch (run_started_at → now) as time spent, split at midnight so each day gets its own hours.
+function logStretch(t, comment = 'Work timer') {
+  if (t.state !== 'running' || !t.run_started_at) return null;
+  let start = new Date(t.run_started_at); const end = new Date();
+  let id = null;
+  while (start < end) {
+    const midnight = new Date(start); midnight.setHours(24, 0, 0, 0);
+    const stop = midnight < end ? midnight : end;
+    const h = Math.round(((stop - start) / 3600000) * 100) / 100;
+    if (h >= 0.01) id = run('INSERT INTO time_entries(project_id, wp_id, user_id, spent_on, hours, activity, comment) VALUES(?,?,?,?,?,?,?)',
+      t.project_id, t.wp_id, t.user_id, localDay(start.toISOString()), Math.min(24, h), 'Development', comment).id;
+    start = stop;
+  }
+  return id;
+}
+
 function pause(t) {
   if (t.state !== 'running') return;
+  logStretch(t);
   run("UPDATE wp_timers SET state = 'paused', seconds = ?, run_started_at = NULL WHERE id = ?", elapsed(t), t.id);
 }
 
@@ -41,22 +59,13 @@ export function resumeTimer(wp, userId) {
   run("UPDATE wp_timers SET state = 'running', run_started_at = ? WHERE id = ?", nowIso(), t.id);
 }
 
-// Finish a timer: record stop time and hours, and log the hours (in pieces of at most 24 h) as time on the task.
+// Finish a timer: the last running stretch is logged (earlier stretches were logged at each pause), and the
+// timer records its stop time and total hours.
 export function finishTimer(t, comment = 'Work timer') {
   const secs = elapsed(t);
-  const at = nowIso();
+  const entryId = logStretch(t, comment);
   const hours = Math.round((secs / 3600) * 100) / 100;
-  let entryId = null;
-  if (hours >= 0.01) {
-    let left = hours;
-    while (left > 0) {
-      const h = Math.min(24, Math.round(left * 100) / 100);
-      entryId = run('INSERT INTO time_entries(project_id, wp_id, user_id, spent_on, hours, activity, comment) VALUES(?,?,?,?,?,?,?)',
-        t.project_id, t.wp_id, t.user_id, localDay(t.started_at), h, 'Development', comment).id;
-      left = Math.round((left - h) * 100) / 100;
-    }
-  }
-  run("UPDATE wp_timers SET state = 'stopped', seconds = ?, run_started_at = NULL, stopped_at = ?, hours = ?, time_entry_id = ? WHERE id = ?", secs, at, hours, entryId, t.id);
+  run("UPDATE wp_timers SET state = 'stopped', seconds = ?, run_started_at = NULL, stopped_at = ?, hours = ?, time_entry_id = COALESCE(?, time_entry_id) WHERE id = ?", secs, new Date().toISOString(), hours, entryId, t.id);
 }
 
 export function stopTimer(wp, userId) {

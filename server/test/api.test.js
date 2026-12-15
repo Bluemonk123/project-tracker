@@ -1428,10 +1428,10 @@ test('work timer: start, pause, resume, stop records hours; closing the task sto
   const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'timed work', assignee_id: me.id })).data;
   let r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' });
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.timer.state, 'running');
+  // pretend the timer has been running for 90 minutes, then pause: that stretch is logged
+  run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date(Date.now() - 5400 * 1000).toISOString(), a.id);
   r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'pause' });
   assert.equal(r.data.timer.state, 'paused');
-  // pretend 90 minutes were worked before the pause
-  run("UPDATE wp_timers SET seconds = 5400 WHERE wp_id = ?", a.id);
   r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'resume' });
   assert.equal(r.data.timer.state, 'running');
   r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'stop' });
@@ -1441,8 +1441,7 @@ test('work timer: start, pause, resume, stop records hours; closing the task sto
   assert.equal(wp.timer.state, 'stopped');
   // a running timer stops when the task is closed
   await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' });
-  run("UPDATE wp_timers SET seconds = 1800 WHERE wp_id = ? AND state = 'running'", a.id);
-  run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date().toISOString(), a.id);
+  run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date(Date.now() - 1800 * 1000).toISOString(), a.id);
   await admin.patch(`/work-packages/${a.id}`, { status_id: closed });
   wp = (await admin.get(`/work-packages/${a.id}`)).data;
   assert.equal(wp.timer.state, 'stopped'); assert.equal(wp.spent_hours, 2);

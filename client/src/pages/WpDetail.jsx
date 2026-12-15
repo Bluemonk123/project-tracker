@@ -69,7 +69,7 @@ const FIELD_LABELS = {
 // Closing the task stops it too.
 const hms = (secs) => { const s = Math.max(0, Math.floor(secs)); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const stamp = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
-function WorkTimer({ wp, onChanged }) {
+function WorkTimer({ wp, onChanged, canUse = true }) {
   const { toast } = useApp();
   const [t, setT] = useState(wp.timer);
   const [busy, setBusy] = useState(false);
@@ -84,35 +84,53 @@ function WorkTimer({ wp, onChanged }) {
     try {
       const r = await api.post(`/work-packages/${wp.id}/timer`, { action });
       setT(r.timer);
-      if (action === 'stop') { toast(`Timer stopped: ${r.timer?.seconds ? (r.timer.seconds / 3600).toFixed(2) : '0'} h recorded`); onChanged?.(); }
+      if (action === 'stop') toast(`Timer stopped: ${r.timer?.seconds ? (r.timer.seconds / 3600).toFixed(2) : '0'} h recorded`);
+      if (action === 'stop' || action === 'pause') onChanged?.(); // the stretch just worked is now in Spent
     } catch (e) { toast(e.message, 'error'); }
     setBusy(false);
   };
   const active = running || paused;
   const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
+  const est = Number(wp.estimated_hours) || 0;
+  // Spent: hours already logged, plus the stretch running now
+  const spent = (Number(wp.spent_hours) || 0) + (running && t?.run_started_at ? (Date.now() - Date.parse(t.run_started_at)) / 3600000 : 0);
+  const pct = est ? Math.min(100, (spent / est) * 100) : 0;
   return (
-    <div className={`panel-body wp-timer${running ? ' running' : paused ? ' paused' : ''}`}>
-      <div className="wp-timer-info">
-        {active ? <>
-          <span className="wp-timer-clock" aria-live="off">{hms(secs)}</span>
-          <span className="xs soft">{running ? 'Running' : 'Paused'} · started {stamp(t.started_at)}</span>
-        </> : t?.state === 'stopped' ? <>
-          <span className="wp-timer-clock done">{(t.seconds / 3600).toFixed(2)} h</span>
-          <span className="xs soft" title="Your last timer on this task">{stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
-        </> : <>
-          <span className="wp-timer-clock idle">00:00:00</span>
-          <span className="xs soft">Start the timer when you begin work</span>
-        </>}
+    <section className={`wp-sec s-timer${running ? ' running' : paused ? ' paused' : ''}`}>
+      <div className="wp-band">Timer{active && <span>{running ? 'Running' : 'Paused'} · started {stamp(t.started_at)}</span>}</div>
+      <div className="wp-sec-body">
+        <div className="wp-timer">
+          <div className="wp-timer-info">
+            {active ? <>
+              <span className="wp-timer-clock" aria-live="off">{hms(secs)}</span>
+              <span className="xs soft">Started {stamp(t.started_at)}</span>
+            </> : t?.state === 'stopped' ? <>
+              <span className="wp-timer-clock done">{hms(t.seconds)}</span>
+              <span className="xs soft" title="Your last timer on this task">Last: {stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
+            </> : <>
+              <span className="wp-timer-clock idle">00:00:00</span>
+              <span className="xs soft">Start the timer when you begin work</span>
+            </>}
+          </div>
+          {canUse && <div className="wp-timer-btns">
+            {!(wp.is_closed && !active) && (
+              <button type="button" className={`btn sm ${main[0] === 'pause' ? '' : 'primary'}`} disabled={busy} onClick={() => act(main[0])}><Icon name={main[2]} size={14} />{main[1]}</button>
+            )}
+            {active && <button type="button" className="btn sm icon danger-ghost" disabled={busy} onClick={() => act('stop')} title="Stop and record the hours" aria-label="Stop timer"><Icon name="stop" size={14} /></button>}
+          </div>}
+        </div>
+        <div className="wp-spent">
+          <span className="k">Spent</span>
+          <span><b>{fmtHours(Math.round(spent * 100) / 100)}</b> <span className="xs soft">{est ? `of ${fmtHours(est)} estimated` : 'no estimate'}</span></span>
+        </div>
+        <div className="wp-spent-bar"><span className={est && spent > est ? 'over' : ''} style={{ width: `${pct}%` }} /></div>
+        <div className="xs muted wp-lock"><Icon name="lock" size={12} /> Filled by the timer only</div>
       </div>
-      <div className="wp-timer-btns">
-        {!(wp.is_closed && !active) && (
-          <button type="button" className={`btn sm ${main[0] === 'pause' ? '' : 'primary'}`} disabled={busy} onClick={() => act(main[0])}><Icon name={main[2]} size={14} />{main[1]}</button>
-        )}
-        {active && <button type="button" className="btn sm icon danger-ghost" disabled={busy} onClick={() => act('stop')} title="Stop and record the hours" aria-label="Stop timer"><Icon name="stop" size={14} /></button>}
-      </div>
-    </div>
+    </section>
   );
 }
+
+const sprintLabel = (sp) => `SPR-${sp.id}${sp.name ? ` ${sp.name}` : ''}`;
 
 // Image files open in a preview window; others download or open in a new tab.
 const isImage = (a) => /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.content_type || '') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.filename || '');
@@ -511,76 +529,68 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
 
         </div>
 
-        <aside className="panel wp-side">
-          {can.log_time && !isMilestone && <WorkTimer wp={wp} onChanged={reload} />}
-          <div className="panel-body">
-            <div className="attr-list">
-              <span className="k">Status</span>
-              <span className="v">{sel('status_id', meta.statuses)}</span>
-              <span className="k">Requestor</span>
-              <span className="v"><RequestedBy value={wp.requested_by || ''} disabled={!can.edit || busy} onSave={(v) => update({ requested_by: v })} /></span>
-              <span className="k">Priority</span>
-              <span className="v">{sel('priority_id', [...meta.priorities].reverse())}</span>
-              <span className="k">Assignee</span>
-              <span className="v">{can.assign || !can.edit
-                ? <UserSelect value={wp.assignee_id} disabled={!can.edit || !can.assign} onChange={(v) => update({ assignee_id: v })} />
-                : <select value={wp.assignee_id ?? ''} onChange={(e) => update({ assignee_id: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">Unassigned</option><option value={user.id}>{user.name}</option>
-                    {wp.assignee_id && wp.assignee_id !== user.id && <option value={wp.assignee_id}>{wp.assignee_name}</option>}
-                  </select>}
-              </span>
-            </div>
-          </div>
-          <div className="panel-body wp-side-sep">
-            <div className="attr-list">
-              {!isMilestone && <>
-                <span className="k">Start date</span>
-                <span className="v"><input type="date" value={wp.start_date || ''} disabled={!can.edit} max={wp.due_date || undefined} onChange={(e) => update({ start_date: e.target.value || null })} /></span>
-              </>}
-              <span className="k">Last update</span>
-              <span className="v" style={{ paddingLeft: 8 }} title={fmtDateTime(wp.updated_at)}>{fmtDate(wp.updated_at, { year: true })}</span>
-              {!!wp.is_closed && <>
-                <span className="k">{wp.status_name === 'Rejected' ? 'Rejected date' : 'Closed date'}</span>
-                <span className="v" style={{ paddingLeft: 8 }}>{wp.closed_on ? fmtDate(wp.closed_on, { year: true }) : <span className="muted">—</span>}</span>
-              </>}
-              {dueOn && <>
-              <span className="k">{isMilestone ? 'Date' : 'Due date'}</span>
-              <span className="v">
-                <input type="date" value={wp.due_date || ''} disabled={!can.edit} min={wp.start_date || undefined}
-                  onChange={(e) => update(isMilestone ? { start_date: e.target.value || null, due_date: e.target.value || null } : { due_date: e.target.value || null })} />
-              </span>
-              {wp.due_date && <><span className="k" /><span className="v" style={{ paddingLeft: 8 }}><Due date={wp.due_date} closed={wp.is_closed} /></span></>}
-              </>}
-              {!isMilestone && !!prioDays && <><span className="k" /><span className="v xs muted" style={{ paddingLeft: 8 }}>{wp.priority_name.split(' ')[0]} = {prioDays} working day{prioDays === 1 ? '' : 's'}; changing the priority sets the due date again</span></>}
-              {!isMilestone && <>
-                <span className="k">Estimated</span>
-                <span className="v"><input type="number" min="0" step="0.5" defaultValue={wp.estimated_hours ?? ''} key={`e${wp.estimated_hours}`} disabled={!can.edit} placeholder="hours"
-                  onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== wp.estimated_hours) update({ estimated_hours: v }); }} /></span>
-                <span className="k">Spent</span>
-                <span className="v row" style={{ paddingLeft: 8 }}>
-                  <span className="num">{fmtHours(wp.spent_hours)}</span>
-                  {can.log_time && <button className="btn sm ghost" onClick={() => setModal('time')}><Icon name="clock" />Log time</button>}
+        <aside className="panel wp-side wp-side-c">
+          {!isMilestone && <WorkTimer wp={wp} onChanged={reload} canUse={can.log_time} />}
+          <section className="wp-sec s-status">
+            <div className="wp-band">Status &amp; people{wp.carry_from && <span className="wp-carry" title={`Moved here from ${sprintLabel(wp.carry_from)}`}><Icon name="chevronRight" size={12} />Carry Forward · from SPR-{wp.carry_from.id}</span>}</div>
+            <div className="wp-sec-body">
+              <div className="attr-list">
+                <span className="k">Status</span>
+                <span className="v">{sel('status_id', meta.statuses)}</span>
+                <span className="k">Priority</span>
+                <span className="v">{sel('priority_id', [...meta.priorities].reverse())}</span>
+                <span className="k">Requestor</span>
+                <span className="v wp-v-dated"><RequestedBy value={wp.requested_by || ''} disabled={!can.edit || busy} onSave={(v) => update({ requested_by: v })} /><small title={fmtDateTime(wp.created_at)}>Created {fmtDate(wp.created_at, { year: true })}</small></span>
+                <span className="k">Assigned To</span>
+                <span className="v wp-v-dated">{can.assign || !can.edit
+                  ? <UserSelect value={wp.assignee_id} disabled={!can.edit || !can.assign} onChange={(v) => update({ assignee_id: v })} />
+                  : <select value={wp.assignee_id ?? ''} onChange={(e) => update({ assignee_id: e.target.value ? Number(e.target.value) : null })}>
+                      <option value="">Unassigned</option><option value={user.id}>{user.name}</option>
+                      {wp.assignee_id && wp.assignee_id !== user.id && <option value={wp.assignee_id}>{wp.assignee_name}</option>}
+                    </select>}
+                  {wp.assigned_at && <small title={fmtDateTime(wp.assigned_at)}>Assigned {fmtDate(wp.assigned_at, { year: true })}</small>}
                 </span>
+                <span className="k">Assigned By</span>
+                <span className="v" style={{ paddingLeft: 8 }}>{wp.assigned_by_name || <span className="muted">—</span>}</span>
+                <span className="k">Update/Close</span>
+                <span className="v" style={{ paddingLeft: 8 }} title={fmtDateTime(wp.updated_at)}>
+                  {wp.is_closed
+                    ? `${wp.status_name === 'Rejected' ? 'Rejected' : 'Closed'} on ${fmtDate(wp.closed_on || wp.updated_at, { year: true })}`
+                    : `Updated on ${fmtDate(wp.updated_at, { year: true })}`}
+                </span>
+                {dueOn && <>
+                <span className="k">{isMilestone ? 'Date' : 'Due date'}</span>
+                <span className="v">
+                  <input type="date" value={wp.due_date || ''} disabled={!can.edit} min={wp.start_date || undefined}
+                    onChange={(e) => update(isMilestone ? { start_date: e.target.value || null, due_date: e.target.value || null } : { due_date: e.target.value || null })} />
+                </span>
+                {wp.due_date && <><span className="k" /><span className="v" style={{ paddingLeft: 8 }}><Due date={wp.due_date} closed={wp.is_closed} /></span></>}
+                {!isMilestone && !!prioDays && <><span className="k" /><span className="v xs muted" style={{ paddingLeft: 8 }}>{wp.priority_name.split(' ')[0]} = {prioDays} working day{prioDays === 1 ? '' : 's'}; changing the priority sets the due date again</span></>}
+                </>}
+                {!isMilestone && <>
+                  <span className="k">Estimated</span>
+                  <span className="v"><input type="number" min="0" step="0.5" defaultValue={wp.estimated_hours ?? ''} key={`e${wp.estimated_hours}`} disabled={!can.edit} placeholder="2"
+                    onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== wp.estimated_hours) update({ estimated_hours: v }); }} /></span>
+                </>}
+              </div>
+            </div>
+          </section>
+          <section className="wp-sec s-act">
+            <div className="wp-band">Activity</div>
+            <div className="wp-sec-body wp-activity">
+              {comments.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
+              {wp.meetings.length > 0 && <>
+                <div className="small soft" style={{ margin: '14px 0 6px' }}>Discussed in meetings</div>
+                {wp.meetings.map(m => <div key={m.id} className="small"><Link to={`/meetings/${m.id}`}>{m.title}</Link> <span className="muted">{fmtDate(m.starts_at.slice(0, 10))}</span></div>)}
               </>}
             </div>
-          </div>
-          <div className="panel-body wp-side-sep wp-activity">
-            <div className="section-title" style={{ marginTop: 0 }}>Activity</div>
-            {comments.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
-          </div>
-          <div className="panel-body wp-side-sep">
-            <div className="small soft" style={{ marginBottom: 6 }}>Followers</div>
-            <div className="row wrap">{wp.watchers.map(w => <Avatar key={w.id} id={w.id} name={w.name} size="sm" />)}{!wp.watchers.length && <span className="small muted">Nobody</span>}</div>
-            {wp.time.length > 0 && <>
-              <div className="small soft" style={{ margin: '14px 0 6px' }}>Time logged</div>
-              {wp.time.slice(0, 6).map(t => <div key={t.id} className="row small" style={{ padding: '2px 0' }}><span className="grow ellipsis">{t.user_name}, {fmtDate(t.spent_on)}</span><span className="num">{fmtHours(t.hours)}</span></div>)}
-              {wp.time.length > 6 && <div className="xs muted">and {wp.time.length - 6} more entries</div>}
-            </>}
-            {wp.meetings.length > 0 && <>
-              <div className="small soft" style={{ margin: '14px 0 6px' }}>Discussed in meetings</div>
-              {wp.meetings.map(m => <div key={m.id} className="small"><Link to={`/meetings/${m.id}`}>{m.title}</Link> <span className="muted">{fmtDate(m.starts_at.slice(0, 10))}</span></div>)}
-            </>}
-          </div>
+          </section>
+          <section className="wp-sec s-fol">
+            <div className="wp-band">Followers<span>{wp.watchers.length}</span></div>
+            <div className="wp-sec-body">
+              <div className="row wrap">{wp.watchers.map(w => <Avatar key={w.id} id={w.id} name={w.name} size="sm" />)}{!wp.watchers.length && <span className="small muted">Nobody</span>}</div>
+            </div>
+          </section>
         </aside>
       </div>
       {modal === 'child' && <NewWpModal projectId={wp.project_id} title={`New child of ${wp.key}`} defaults={{ parent_id: wp.id, version_id: wp.version_id || '' }} onClose={() => setModal(null)} onCreated={() => reload()} />}

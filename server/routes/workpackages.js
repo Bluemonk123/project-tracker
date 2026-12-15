@@ -640,6 +640,7 @@ r.get('/work-packages/:id', (req, res) => {
   res.json({
     ...wp, children, relations, journals, watchers, attachments, links, time, meetings, ancestors, stages, stage_hours, max_files: 5, ticket, sprint_state: sprintState(sprint),
     timer: timerView(activeTimer(wp.id, req.user.id) || lastTimer(wp.id, req.user.id)),
+    ...assignmentInfo(wp), carry_from: carryFrom(wp),
     can: {
       edit: canEditWp(req, wp), assign: can(req, 'wp.assign', wp.project_id) || can(req, 'wp.edit', wp.project_id),
       delete: can(req, 'wp.delete', wp.project_id), comment: can(req, 'wp.comment', wp.project_id),
@@ -781,6 +782,25 @@ r.patch('/work-packages-bulk', (req, res) => {
   tx(() => { for (const id of ids) { updateWp(req, loadWp(id), changes); updated++; } });
   res.json({ updated });
 });
+
+// Who gave the task to its current assignee, and when (the last assignee change in its history; else its creation).
+function assignmentInfo(wp) {
+  if (!wp.assignee_id) return { assigned_at: null, assigned_by_id: null, assigned_by_name: null };
+  const j = get(`SELECT j.created_at, j.user_id, u.name FROM journals j LEFT JOIN users u ON u.id = j.user_id
+    WHERE j.wp_id = ? AND j.changes LIKE '%"assignee_id"%' AND CAST(json_extract(j.changes, '$.assignee_id[1]') AS INTEGER) = ? ORDER BY j.id DESC LIMIT 1`, wp.id, wp.assignee_id);
+  if (j) return { assigned_at: j.created_at, assigned_by_id: j.user_id, assigned_by_name: j.name };
+  const a = get('SELECT id, name FROM users WHERE id = ?', wp.author_id);
+  return { assigned_at: wp.created_at, assigned_by_id: a?.id || null, assigned_by_name: a?.name || null };
+}
+// Carry Forward: the task moved here from an earlier sprint (its last sprint change went from one sprint to another).
+function carryFrom(wp) {
+  if (!wp.sprint_id) return null;
+  const j = get(`SELECT CAST(json_extract(changes, '$.sprint_id[0]') AS INTEGER) AS old, CAST(json_extract(changes, '$.sprint_id[1]') AS INTEGER) AS cur
+    FROM journals WHERE wp_id = ? AND changes LIKE '%"sprint_id"%' ORDER BY id DESC LIMIT 1`, wp.id);
+  if (!j?.old || j.cur !== wp.sprint_id || j.old === wp.sprint_id) return null;
+  const s = get('SELECT id, name FROM sprints WHERE id = ?', j.old);
+  return { id: j.old, name: s?.name || null };
+}
 
 // Work timer for the signed-in person on this task: { action: 'start' | 'pause' | 'resume' | 'stop' }
 r.post('/work-packages/:id/timer', (req, res) => {

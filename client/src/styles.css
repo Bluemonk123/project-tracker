@@ -1850,3 +1850,27 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .lv-present-key { color: #2D7F14; margin-right: 2px; }
 .ub-absent { color: #9b2c3c; font-weight: 650; text-decoration: none; }
 .ub-absent:hover { text-decoration: underline; }
+
+/* Task side card, Option C: coloured header bands per section */
+.wp-side-c { padding: 0; overflow: hidden; }
+.wp-sec + .wp-sec { border-top: 0; }
+.wp-band { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 16px; font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #fff; }
+.wp-band > span { font-weight: 600; letter-spacing: 0; text-transform: none; opacity: .92; font-size: 11.5px; }
+.wp-sec-body { padding: 12px 16px; }
+.s-timer .wp-band { background: #2D7F14; } .s-timer .wp-sec-body { background: color-mix(in srgb, #2D7F14 6%, var(--surface)); }
+.s-status .wp-band { background: #1F5FAD; } .s-status .wp-sec-body { background: color-mix(in srgb, #1F5FAD 4%, var(--surface)); }
+.s-act .wp-band { background: #B25F00; } .s-act .wp-sec-body { background: color-mix(in srgb, #B25F00 4%, var(--surface)); }
+.s-fol .wp-band { background: #0E7C86; } .s-fol .wp-sec-body { background: color-mix(in srgb, #0E7C86 5%, var(--surface)); }
+.wp-side-c .wp-timer { background: none; border: 0; border-radius: 0; padding: 0; }
+.wp-side-c .s-timer.running .wp-timer-clock { color: #2D7F14; }
+.wp-side-c .s-timer.paused .wp-timer-clock { color: #B25F00; }
+.wp-spent { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, #2D7F14 30%, var(--line)); }
+.wp-spent .k { color: var(--ink-2); font-size: var(--fs-sm); }
+.wp-spent b { font-size: 15px; }
+.wp-spent-bar { height: 5px; border-radius: 3px; background: color-mix(in srgb, #2D7F14 14%, var(--line)); margin-top: 6px; overflow: hidden; }
+.wp-spent-bar span { display: block; height: 100%; background: #2D7F14; transition: width .6s linear; }
+.wp-spent-bar span.over { background: var(--danger); }
+.wp-lock { margin-top: 6px; display: flex; align-items: center; gap: 4px; }
+.wp-carry { background: #fff; color: #1F5FAD; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; opacity: 1 !important; }
+.wp-v-dated { display: flex; flex-direction: column; align-items: stretch; gap: 1px; min-width: 0; }
+.wp-v-dated small { font-size: 11px; color: var(--ink-3); white-space: nowrap; padding-left: 8px; }

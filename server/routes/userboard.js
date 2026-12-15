@@ -93,18 +93,18 @@ r.get('/user-board', (req, res) => {
   const logged = all(`SELECT te.user_id, te.spent_on, SUM(te.hours) AS h FROM time_entries te JOIN work_packages wp ON wp.id = te.wp_id
     WHERE te.project_id IN (${ph}) AND te.spent_on BETWEEN ? AND ?${sprintSql} GROUP BY te.user_id, te.spent_on`, ...ids, from, to);
   const openAll = all(`SELECT t.* FROM wp_timers t JOIN work_packages wp ON wp.id = t.wp_id WHERE t.project_id IN (${ph}) AND t.state IN ('running','paused')${sprintSql}`, ...ids);
-  const open = openAll.filter(t => { const d = localDay(t.started_at); return d >= from && d <= to; });
+  const open = openAll.filter(t => { const d = localDay(t.run_started_at || t.started_at); return d >= from && d <= to; });
   // hours on the sprint's tasks over the whole sprint, for Sprint Utilization
   const sprintHours = new Map();
   if (sprint) {
     for (const x of all(`SELECT te.user_id, SUM(te.hours) AS h FROM time_entries te JOIN work_packages wp ON wp.id = te.wp_id
       WHERE te.project_id IN (${ph}) AND te.spent_on BETWEEN ? AND ?${sprintSql} GROUP BY te.user_id`, ...ids, sprint.start_date, sprint.end_date)) sprintHours.set(x.user_id, x.h);
-    for (const t of openAll) sprintHours.set(t.user_id, (sprintHours.get(t.user_id) || 0) + elapsed(t) / 3600);
+    for (const t of openAll) if (t.state === 'running' && t.run_started_at) sprintHours.set(t.user_id, (sprintHours.get(t.user_id) || 0) + (Date.now() - Date.parse(t.run_started_at)) / 3600000);
   }
   const hours = new Map(); // user id → Map(day → hours)
   const addH = (uid, day, h) => { if (!hours.has(uid)) hours.set(uid, new Map()); const m = hours.get(uid); m.set(day, (m.get(day) || 0) + h); };
   for (const x of logged) addH(x.user_id, x.spent_on, x.h);
-  for (const t of open) addH(t.user_id, localDay(t.started_at), elapsed(t) / 3600);
+  for (const t of open) if (t.state === 'running' && t.run_started_at) addH(t.user_id, localDay(t.run_started_at), (Date.now() - Date.parse(t.run_started_at)) / 3600000);
 
   // leave: taken out of each person's working days (range up to today, and the sprint)
   const rangeEnd = to < today ? to : today;
