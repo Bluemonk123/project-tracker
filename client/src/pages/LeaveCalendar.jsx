@@ -16,7 +16,7 @@ const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const 
 export default function LeaveCalendar() {
   const { me } = useApp();
   const now = new Date();
-  const [ym, setYm] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}`);
+  const [ym, setYm] = useState(() => { const m = new URLSearchParams(window.location.search).get('month'); return /^\d{4}-\d{2}$/.test(m || '') ? m : `${now.getFullYear()}-${pad(now.getMonth() + 1)}`; });
   const days = useMemo(() => monthDays(ym), [ym]);
   const { data, loading, error, reload } = useLoad(() => api.get('/leaves' + qs({ from: days[0], to: days[days.length - 1] })), [ym]);
   const cal = useLoad(() => api.get('/work-calendar'), []);

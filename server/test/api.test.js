@@ -1537,3 +1537,15 @@ test('attendance: using the app marks a person present for the day; leave only f
   const res = await admin.post('/leaves', { user_id: lone, from: day });
   assert.equal(res.status, 400, 'not in a product team');
 });
+
+test('user board: Absent = leave days × daily capacity in the dates', async () => {
+  const devMe = (await dev.get('/auth/me')).data.user;
+  const base = new Date(); base.setDate(base.getDate() + 40); while (base.getDay() !== 1) base.setDate(base.getDate() + 1);
+  const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const mon = iso(base); const tue = (() => { const x = new Date(base); x.setDate(x.getDate() + 1); return iso(x); })();
+  const r1 = await dev.post('/leaves', { from: mon }); assert.equal(r1.status, 201, JSON.stringify(r1.data));
+  const r2 = await dev.post('/leaves', { from: tue, portion: 'half' }); assert.equal(r2.status, 201, JSON.stringify(r2.data));
+  const ub = (await admin.get(`/user-board?sprint_id=0&from=${mon}&to=${tue}&all=1`)).data;
+  const u = ub.users.find(x => x.id === devMe.id);
+  assert.equal(u.absent_days, 1.5); assert.equal(u.absent_hours, 1.5 * u.capacity);
+});

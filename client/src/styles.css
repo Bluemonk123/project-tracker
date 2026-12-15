@@ -1848,3 +1848,5 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .lv-table tr.lv-team td { background: var(--sunken); height: 30px; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
 .lv-present { color: #2D7F14; font-weight: 700; font-size: 13px; }
 .lv-present-key { color: #2D7F14; margin-right: 2px; }
+.ub-absent { color: #9b2c3c; font-weight: 650; text-decoration: none; }
+.ub-absent:hover { text-decoration: underline; }

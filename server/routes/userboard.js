@@ -128,6 +128,8 @@ r.get('/user-board', (req, res) => {
       // Daily Utilization: average hours per working day in the dates (up to today); one day = hours that day
       utilization: Math.round((single ? total : (myDays ? total / myDays : 0)) * 100) / 100,
       leave_days: leaveInRange, working_days: single ? 1 : myDays, sprint_leave_days: sprintLeaveTotal,
+      // Absent: leave in the chosen dates (upcoming leave included) as hours = days × daily capacity
+      absent_days: leaveDays(lv, u.id, from, to), absent_hours: Math.round(leaveDays(lv, u.id, from, to) * (u.daily_hours ?? hoursPerDay) * 100) / 100,
       // Sprint Capacity / Utilization: working days of the sprint so far × daily capacity, and hours on the sprint's tasks
       sprint_capacity: sprintInfo ? Math.round(Math.max(0, sprintInfo.days_to_date - (sprintInfo.days_to_date ? sprintLeaveToDate : 0)) * (u.daily_hours ?? hoursPerDay) * 100) / 100 : null,
       sprint_capacity_total: sprintInfo ? Math.round(Math.max(0, sprintInfo.days_total - sprintLeaveTotal) * (u.daily_hours ?? hoursPerDay) * 100) / 100 : null,

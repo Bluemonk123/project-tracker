@@ -214,6 +214,7 @@ export default function UserBoard() {
                 <thead><tr>
                   <th>User</th><th>Roles</th><th className="num">Tasks assigned</th><th className="num">Closed</th><th className="num">Pending</th>
                   <th className="num">Daily Capacity</th>
+                  <th className="num" title="Leave in these dates from the Leave calendar (Time → Leave), in hours: days × daily capacity">Absent</th>
                   <th className="num" title={single ? 'Hours used on this day' : 'Average hours per working day in these dates (up to today)'}>Daily Utilization {single ? '' : <span className="xs muted">(avg)</span>}</th>
                   <th className="num" title={sp ? `${sp.days_to_date} of ${sp.days_total} working days so far × daily capacity` : 'Choose a sprint'}>Sprint Capacity</th>
                   <th className="num" title="Hours on the sprint's tasks during the sprint, against sprint capacity so far">Sprint Utilization</th>
@@ -233,6 +234,9 @@ export default function UserBoard() {
                             ? <input type="number" className="ub-cap" min="0" max="24" step="0.5" defaultValue={u.daily_hours ?? ''} key={`${u.id}-${u.daily_hours}`} placeholder={String(data.hours_per_day)}
                                 aria-label={`Daily capacity for ${u.name} (hours)`} onBlur={(e) => saveCapacity(u, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
                             : h2(u.capacity)}
+                        </td>
+                        <td className="num" onClick={(e) => e.stopPropagation()}>
+                          {u.absent_days ? <Link to={`/time?tab=leave&month=${range.from.slice(0, 7)}`} className="ub-absent" title="Open the Leave calendar">{h2(u.absent_hours)}<div className="xs muted">{u.absent_days} day{u.absent_days === 1 ? '' : 's'} leave</div></Link> : <span className="muted">0 h</span>}
                         </td>
                         <td className="num">
                           <div className="ub-util"><span>{h2(u.utilization)}</span><span className={`xs ${pct > 100 ? 'danger-text' : 'muted'}`}>{pct}%</span></div>
