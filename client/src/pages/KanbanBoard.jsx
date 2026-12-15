@@ -532,9 +532,6 @@ export default function KanbanBoard({ project }) {
                   ) : (
                   <div className="kb-col-title">
                     <h2>{col.name}</h2><span className="kb-count">{items.length}</span>
-                    {(sum(items, 'estimated_hours') > 0 || sum(items, 'spent_hours') > 0) && (
-                      <span className="kb-col-hours" title="Logged / estimated hours of the tasks in this column">{h(sum(items, 'spent_hours')).replace(' h', '')} / {h(sum(items, 'estimated_hours'))}</span>
-                    )}
                   </div>
                   )}
                   <button type="button" className="kb-add kb-expand" onClick={() => setExpanded(col.key)} title={`Expand ${col.name}`} aria-label={`Expand ${col.name} in a larger view`}><Icon name="maximize" /></button>
