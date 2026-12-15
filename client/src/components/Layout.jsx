@@ -9,6 +9,7 @@ import ConnectionStatus from './ConnectionStatus.jsx';
 import NotificationPopups from './NotificationPopups.jsx';
 import RaiseTicketModal from '../pages/tickets/RaiseTicketModal.jsx';
 import NewWpModal from '../pages/NewWpModal.jsx';
+import { InstallMenuItem, InstallBanner } from './InstallApp.jsx';
 
 function BrandMark() {
   return <img className="brand-mark" src="/logo-mark.svg" alt="" width="40" height="40" />;
@@ -179,12 +180,14 @@ export default function Layout() {
             )}>
               <Link to="/profile" className="menu-item" title={`${user.name} · ${user.email}`}><Icon name="userCircle" size={16} />My Profile</Link>
               <Link to="/profile#password" className="menu-item"><Icon name="key" size={16} />Password</Link>
+              <InstallMenuItem />
               <button type="button" className="menu-item danger-item" onClick={logout}><Icon name="logout" size={16} />Logout</button>
               <div className="menu-sep" />
               <ThemeToggle />
             </Popover>
           </div>
         </header>
+        <InstallBanner />
         <Outlet />
           <NotificationPopups />
       </div>

@@ -31,6 +31,7 @@ const P = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   download: 'M12 4v11M7 10l5 5 5-5M4 20h16',
+  phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   upload: 'M12 20V9M7 14l5-5 5 5M4 4h16',
   research: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9',

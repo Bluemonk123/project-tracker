@@ -118,7 +118,11 @@ export function createApp() {
 
   const dist = path.join(ROOT_DIR, 'client', 'dist');
   if (fs.existsSync(dist)) {
-    app.use(express.static(dist, { index: false, maxAge: '7d', setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); } }));
+    app.use(express.static(dist, { index: false, maxAge: '7d', setHeaders: (res, file) => {
+      if (/\.html$|[\\/]sw\.js$|\.webmanifest$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); // the app shell, service worker and manifest are always checked for a newer copy
+      if (file.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json');
+      if (/[\\/]sw\.js$/.test(file)) res.setHeader('Service-Worker-Allowed', '/');
+    } }));
     app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
   } else {
     app.get('/', (_req, res) => res.type('text').send('The web interface has not been built yet. Run "npm run build" and restart.'));

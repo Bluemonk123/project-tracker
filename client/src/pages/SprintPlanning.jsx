@@ -33,7 +33,7 @@ export function useVersions(projectId) {
 }
 
 // Search-and-select list of sprints, in order of their scheduled dates. value: a sprint id or null (no sprint).
-export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 'No sprint: tasks by dates', withProject }) {
+export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 'No sprint: tasks by dates', withProject, noneLast = false }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const ref = useRef(null);
@@ -68,7 +68,7 @@ export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 
           <input ref={input} type="search" placeholder="Search by name or code (SPR-…)" value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); if (e.key === 'Enter') { e.preventDefault(); if (list[0]) pick(list[0].id); } }} />
           <div className="sprint-picker-list">
-            {!needle && <button type="button" role="option" aria-selected={!value} className={`sprint-opt${!value ? ' active' : ''}`} onClick={() => pick(null)}><span className="muted">{noneLabel}</span></button>}
+            {!needle && !noneLast && <button type="button" role="option" aria-selected={!value} className={`sprint-opt${!value ? ' active' : ''}`} onClick={() => pick(null)}><span className="muted">{noneLabel}</span></button>}
  {list.map((s, i) => [
               (i === 0 || list[i - 1].state !== s.state) && <div key={`g-${s.state}`} className="sprint-picker-group">{GROUP[s.state] || SPRINT_STATE[s.state]}</div>,
               <button type="button" key={s.id} role="option" aria-selected={s.id === value} className={`sprint-opt${s.id === value ? ' active' : ''}`} onClick={() => pick(s.id)}>
@@ -80,6 +80,7 @@ export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 
               </button>,
             ])}
             {!list.length && <div className="xs muted" style={{ padding: 10 }}>No sprint matches.</div>}
+            {noneLast && <button type="button" role="option" aria-selected={!value} className={`sprint-opt sprint-opt-none${!value ? ' active' : ''}`} onClick={() => pick(null)}><span><b>{noneLabel}</b></span></button>}
           </div>
         </div>
       )}
@@ -111,7 +112,7 @@ export function ProjectMultiSelect({ value, onChange, allLabel = 'All projects',
         <span className="ellipsis">{text}</span><Icon name="chevronDown" size={15} />
       </button>
       {open && (
-        <div className="proj-multi-pop" role="listbox" aria-multiselectable="true">
+        <div className={`proj-multi-pop${ref.current && ref.current.getBoundingClientRect().left + 300 > window.innerWidth ? ' flip' : ''}`} role="listbox" aria-multiselectable="true">
           {projects.length > 6 && <input type="search" placeholder="Search projects" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />}
           <div className="proj-multi-list">
             {list.map(p => (
@@ -160,7 +161,7 @@ export function MultiSelect({ options, value, onChange, allLabel, label, noun = 
         <span className="ellipsis">{text}</span><Icon name="chevronDown" size={15} />
       </button>
       {open && (
-        <div className="proj-multi-pop" role="listbox" aria-multiselectable="true">
+        <div className={`proj-multi-pop${ref.current && ref.current.getBoundingClientRect().left + 300 > window.innerWidth ? ' flip' : ''}`} role="listbox" aria-multiselectable="true">
           {options.length > 6 && <input type="search" placeholder={`Search ${String(label).toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />}
           <div className="proj-multi-list">
             {list.map(o => (

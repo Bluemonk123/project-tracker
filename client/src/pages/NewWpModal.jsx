@@ -158,24 +158,25 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
     assignee_id: user.id, responsible_id: null, designer_id: null, developer_id: null, tester_id: null, parent_id: null, version_id: '', start_date: '', due_date: '', estimated_hours: '2', log_hours: '',
     ...defaults,
   });
-  // Sprint: the sprints of the (first) project that can still take tasks; the current sprint by default
+  // Sprint: every running sprint (the current one first, chosen by default), or "Add in Backlog" (no sprint: the task
+  // waits under "Not in a sprint" on the Task Board). A sprint tied to another project's version cannot take it.
   const [sprintList, setSprintList] = useState(null);
   const [sprintTouched, setSprintTouched] = useState(defaults.sprint_id !== undefined);
+  const projKey = projectIds.join(',');
   useEffect(() => {
-    if (!projectId) { setSprintList(null); return; }
     let alive = true;
-    api.get('/sprints' + qs({ project_id: projectId })).then(r => {
+    api.get('/sprints').then(r => {
       if (!alive) return;
-      const open = (r.sprints || []).filter(x => x.can_add && x.state !== 'ended');
-      setSprintList({ sprints: open, current_id: r.current_id });
+      const running = (r.sprints || []).filter(x => x.state === 'current' && x.can_add && (!x.version_id || (x.project_ids || []).some(id => projectIds.includes(id))));
+      setSprintList({ sprints: running, current_id: r.current_id });
       setF(s => {
-        if (sprintTouched && open.some(x => x.id === s.sprint_id)) return s;
-        if (sprintTouched && s.sprint_id == null) return s;
-        return { ...s, sprint_id: open.some(x => x.id === r.current_id) ? r.current_id : null };
+        if (sprintTouched && (s.sprint_id == null || running.some(x => x.id === s.sprint_id))) return s;
+        const def = running.find(x => x.id === r.current_id) || running[0];
+        return { ...s, sprint_id: def ? def.id : null };
       });
     }).catch(() => alive && setSprintList({ sprints: [], current_id: null }));
     return () => { alive = false; };
-  }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [projKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -237,9 +238,9 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
               </select>
             )}
         </Field>
-        <Field label="Sprint" hint={many ? 'Used for every project that is in this sprint.' : 'Tasks are assigned to you.'}>
+        <Field label="Sprint" hint={f.sprint_id ? 'Tasks are assigned to you.' : 'Backlog: the task waits under "Not in a sprint" on the Task Board.'}>
           {sprintList
-            ? <SprintPicker sprints={sprintList.sprints} value={f.sprint_id || null} currentId={sprintList.current_id} noneLabel="Not in a sprint"
+            ? <SprintPicker sprints={sprintList.sprints} value={f.sprint_id || null} currentId={sprintList.current_id} noneLabel="Add in Backlog" noneLast withProject
                 onChange={(id) => { setSprintTouched(true); set('sprint_id', id || null); }} />
             : <select disabled><option>Loading sprints…</option></select>}
         </Field>

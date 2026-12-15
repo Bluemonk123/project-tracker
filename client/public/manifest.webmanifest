@@ -1,0 +1,21 @@
+{
+  "name": "Project Tracker",
+  "short_name": "Tracker",
+  "description": "Tasks, sprints, tickets and time for the team.",
+  "id": "/",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F1430",
+  "theme_color": "#0F1430",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Sprint Board", "url": "/board", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "My page", "url": "/my-page", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

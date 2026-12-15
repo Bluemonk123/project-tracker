@@ -418,8 +418,8 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
       <div className="wp-layout">
         <div style={{ minWidth: 0 }}>
           {can.edit ? (
-            <input className="wp-title" value={subject} onChange={(e) => setSubject(e.target.value)} onBlur={saveSubject}
-              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setSubject(wp.subject); e.currentTarget.blur(); } }} aria-label="Subject" />
+            <textarea className="wp-title" rows={1} value={subject} onChange={(e) => setSubject(e.target.value.replace(/\n/g, ' '))} onBlur={saveSubject}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { setSubject(wp.subject); e.currentTarget.blur(); } }} aria-label="Subject" />
           ) : <h1 style={{ fontSize: 22 }}>{wp.subject}</h1>}
           <div className="small muted" style={{ marginTop: 6 }}>
             Created by {wp.author_name || 'someone'} {timeAgo(wp.created_at)}, updated {timeAgo(wp.updated_at)}
