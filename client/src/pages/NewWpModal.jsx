@@ -6,7 +6,7 @@ import { Modal, Field, MarkdownEditor, UserSelect, ErrorBox } from '../component
 import Icon from '../components/Icon.jsx';
 import ModuleInput from './ModuleInput.jsx';
 import { fmtSize } from '../lib/format.js';
-import { ProjectMultiSelect } from './SprintPlanning.jsx';
+import { ProjectMultiSelect, SprintPicker } from './SprintPlanning.jsx';
 
 // Loads members / versions / categories for a project (used by forms)
 export function useProjectInfo(projectId) {
@@ -139,7 +139,7 @@ export function LinkEditor({ links, onChange }) {
 }
 
 export default function NewWpModal({ projectId: fixedProject, defaults = {}, onClose, onCreated, title = 'New task', createUrl = '/work-packages', single = false, intro = null }) {
-  const { meta, projects, user, activeUsers, toast } = useApp();
+  const { meta, projects, user, toast } = useApp();
   const nav = useNavigate();
   const writable = projects.filter(p => !p.archived);
   // Several projects can be picked (normal "New task" only): one task is created in each, with the same details.
@@ -149,48 +149,49 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
   const setProjectId = (id) => setProjectIds(id ? [Number(id)] : []);
   const many = projectIds.length > 1;
   const info = useProjectInfo(projectId);
-  const [cal, setCal] = useState(null);
-  useEffect(() => { api.get('/work-calendar').then(setCal).catch(() => {}); }, []);
-  const defStatus = meta.statuses.find(s => s.is_default)?.id || meta.statuses[0]?.id;
+  // new tasks start in the New stage
+  const defStatus = meta.statuses.find(s => s.board_column === 'new' && !s.is_closed)?.id || meta.statuses.find(s => s.is_default)?.id || meta.statuses[0]?.id;
   const defPrio = meta.priorities.find(p => p.is_default)?.id || meta.priorities[0]?.id;
   const taskType = meta.types.find(t => t.name === 'Task')?.id || meta.types[0]?.id;
   const [f, setF] = useState({
     type_id: taskType, subject: '', description: '', status_id: defStatus, priority_id: defPrio,
-    assignee_id: null, responsible_id: null, designer_id: null, developer_id: null, tester_id: null, parent_id: null, version_id: '', start_date: '', due_date: '', estimated_hours: '2', log_hours: '',
+    assignee_id: user.id, responsible_id: null, designer_id: null, developer_id: null, tester_id: null, parent_id: null, version_id: '', start_date: '', due_date: '', estimated_hours: '2', log_hours: '',
     ...defaults,
   });
+  // Sprint: the sprints of the (first) project that can still take tasks; the current sprint by default
+  const [sprintList, setSprintList] = useState(null);
+  const [sprintTouched, setSprintTouched] = useState(defaults.sprint_id !== undefined);
+  useEffect(() => {
+    if (!projectId) { setSprintList(null); return; }
+    let alive = true;
+    api.get('/sprints' + qs({ project_id: projectId })).then(r => {
+      if (!alive) return;
+      const open = (r.sprints || []).filter(x => x.can_add && x.state !== 'ended');
+      setSprintList({ sprints: open, current_id: r.current_id });
+      setF(s => {
+        if (sprintTouched && open.some(x => x.id === s.sprint_id)) return s;
+        if (sprintTouched && s.sprint_id == null) return s;
+        return { ...s, sprint_id: open.some(x => x.id === r.current_id) ? r.current_id : null };
+      });
+    }).catch(() => alive && setSprintList({ sprints: [], current_id: null }));
+    return () => { alive = false; };
+  }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
   const perms = new Set(info?.permissions || []);
-  const canAssign = perms.has('wp.assign') || perms.has('wp.edit');
   const canUpload = perms.has('files.upload');
-  const memberIds = new Set((info?.members || []).map(m => m.user_id));
-  const members = activeUsers.filter(u => memberIds.has(u.id));
-  const others = activeUsers.filter(u => !memberIds.has(u.id));
   const isMilestone = meta.types.find(t => t.id === Number(f.type_id))?.is_milestone;
-  const personSelect = (field, empty = 'Unassigned') => (canAssign ? (
-    <select value={f[field] ?? ''} onChange={(e) => set(field, e.target.value ? Number(e.target.value) : null)}>
-      <option value="">{empty}</option>
-      <optgroup label="Project members">{members.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>
-      {others.length > 0 && <optgroup label="Other employees">{others.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</optgroup>}
-    </select>
-  ) : (
-    <select value={f[field] ?? ''} onChange={(e) => set(field, e.target.value ? Number(e.target.value) : null)}>
-      <option value="">{empty}</option><option value={user.id}>Me</option>
-    </select>
-  ));
 
   const submit = async (another) => {
     setError(null);
     if (!f.subject.trim()) { setError(new Error('Task headline is required.')); return; }
-    const logHours = Number(f.log_hours) || 0;
-    if (logHours < 0 || logHours > 24) { setError(new Error('Hours spent so far must be between 0 and 24 (log more days from the task afterwards).')); return; }
+    const logHours = 0; // hours come from the work timer only
     const { log_hours: _ignored, ...rest } = f;
     if (!projectIds.length) { setError(new Error('Choose at least one project.')); return; }
-    const base = { ...rest, version_id: f.version_id || null, estimated_hours: f.estimated_hours || null, links };
+    const base = { ...rest, version_id: f.version_id || null, sprint_id: f.sprint_id || null, assignee_id: f.assignee_id || user.id, estimated_hours: f.estimated_hours || null, links };
     if (isMilestone) base.start_date = base.due_date;
     setBusy(true);
     const created = []; const failed = [];
@@ -236,8 +237,11 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
               </select>
             )}
         </Field>
-        <Field label="Assign to" hint={!canAssign && info ? 'You can assign tasks to yourself only.' : others.length && canAssign ? 'People outside the project are added to it when assigned.' : undefined}>
-          {personSelect('assignee_id')}
+        <Field label="Sprint" hint={many ? 'Used for every project that is in this sprint.' : 'Tasks are assigned to you.'}>
+          {sprintList
+            ? <SprintPicker sprints={sprintList.sprints} value={f.sprint_id || null} currentId={sprintList.current_id} noneLabel="Not in a sprint"
+                onChange={(id) => { setSprintTouched(true); set('sprint_id', id || null); }} />
+            : <select disabled><option>Loading sprints…</option></select>}
         </Field>
       </div>
       <div className="form-grid three">
@@ -251,7 +255,11 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
             {[...meta.priorities].reverse().map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        {(isMilestone || meta?.due_dates !== false) && <Field label={isMilestone ? 'Date' : 'Due date'} hint={!isMilestone && cal?.priority_days?.[f.priority_id] ? `Leave empty: ${cal.priority_days[f.priority_id]} working day(s) from the start, by priority` : undefined}><input type="date" value={f.due_date || ''} min={f.start_date || undefined} onChange={(e) => set('due_date', e.target.value)} /></Field>}
+        {isMilestone
+          ? <Field label="Date"><input type="date" value={f.due_date || ''} onChange={(e) => set('due_date', e.target.value)} /></Field>
+          : <Field label="Estimated hours">
+              <input type="number" min="0" step="0.5" value={f.estimated_hours} placeholder="2" onChange={(e) => set('estimated_hours', e.target.value)} />
+            </Field>}
       </div>
       <Field label="Task headline">
         <input type="text" value={f.subject} onChange={(e) => set('subject', e.target.value)} placeholder="Short summary, e.g. Add OTP login to the customer app" required
@@ -271,17 +279,6 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
       <Field label="Links">
         <LinkEditor links={links} onChange={setLinks} />
       </Field>
-      {!isMilestone && (
-        <div className="form-grid three">
-          <Field label="Start date"><input type="date" value={f.start_date || ''} onChange={(e) => set('start_date', e.target.value)} /></Field>
-          <Field label="Estimated hours" hint="How long the task should take in total.">
-            <input type="number" min="0" step="0.5" value={f.estimated_hours} placeholder="2" onChange={(e) => set('estimated_hours', e.target.value)} />
-          </Field>
-          <Field label="Hours spent so far" hint="Optional. Logged as your time for today.">
-            <input type="number" min="0" max="24" step="0.25" value={f.log_hours} placeholder="0" onChange={(e) => set('log_hours', e.target.value)} />
-          </Field>
-        </div>
-      )}
     </Modal>
   );
 }

@@ -1890,3 +1890,6 @@ a.ov-stage-row:hover { background: var(--sunken); }
 @media (hover: none) { .kb-tm.idle { opacity: 1; } }
 .kb-filters .proj-multi-btn { min-width: 128px; max-width: 180px; }
 .ub-kbf .proj-multi-btn { min-width: 128px; }
+.new-task-btn { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-weight: 600; }
+.new-task-btn:hover { background: color-mix(in srgb, var(--accent) 15%, var(--surface)); border-color: var(--accent); }
+@media (max-width: 640px) { .new-task-btn span { display: none; } }

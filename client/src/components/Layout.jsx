@@ -8,6 +8,7 @@ import NewProjectModal from '../pages/NewProjectModal.jsx';
 import ConnectionStatus from './ConnectionStatus.jsx';
 import NotificationPopups from './NotificationPopups.jsx';
 import RaiseTicketModal from '../pages/tickets/RaiseTicketModal.jsx';
+import NewWpModal from '../pages/NewWpModal.jsx';
 
 function BrandMark() {
   return <img className="brand-mark" src="/logo-mark.svg" alt="" width="40" height="40" />;
@@ -99,6 +100,7 @@ function ThemeToggle() {
 
 export default function Layout() {
   const [ticketOpen, setTicketOpen] = useState(false);
+  const [taskOpen, setTaskOpen] = useState(false);
   const { user, me, projects, can, isAdmin, appName, reload } = useApp();
   const [navOpen, setNavOpen] = useState(false);
   // Desktop: collapse the sidebar to an icon rail (remembered per browser). Phone: slide-in menu.
@@ -153,15 +155,22 @@ export default function Layout() {
       {navOpen && <div className="modal-backdrop" style={{ zIndex: 80, background: 'rgba(0,0,0,.3)' }} onClick={() => setNavOpen(false)} />}
       <div className="main">
         {ticketOpen && <RaiseTicketModal onClose={() => setTicketOpen(false)} />}
+        {taskOpen && <NewWpModal title="New task" onClose={() => setTaskOpen(false)}
+          onCreated={(wp) => window.dispatchEvent(new CustomEvent('pt-wp-created', { detail: wp }))} />}
         <header className="topbar">
           <button type="button" className="icon-btn menu-btn" onClick={toggleMenu} aria-expanded={menuOpen}
             aria-label={menuOpen ? 'Collapse menu' : 'Expand menu'} title={menuOpen ? 'Collapse menu' : 'Expand menu'}><Icon name="menu" /></button>
           <GlobalSearch />
           <div className="topbar-actions">
-            <button type="button" className="btn sm new-ticket-btn" onClick={() => setTicketOpen(true)} title="Raise a new ticket">
-              <Icon name="plus" size={15} /><span>Raise Ticket</span>
-            </button>
             <ConnectionStatus />
+            <button type="button" className="btn sm new-ticket-btn" onClick={() => setTicketOpen(true)} title="Raise a new ticket">
+              <Icon name="ticket" size={15} /><span>Raise Ticket</span>
+            </button>
+            {can('wp.create') && (
+              <button type="button" className="btn sm new-task-btn" onClick={() => setTaskOpen(true)} title="Add a new task (it starts in New)">
+                <Icon name="plus" size={15} /><span>Task</span>
+              </button>
+            )}
             <Link to="/notifications" className="icon-btn" aria-label={`Alerts${me?.unread ? `, ${me.unread} unread` : ''}`}>
               <Icon name="bell" />{me?.unread > 0 && <span className="badge-dot">{me.unread > 99 ? '99+' : me.unread}</span>}
             </Link>

@@ -602,7 +602,6 @@ export default function KanbanBoard({ project }) {
         <NewWpModal projectId={project?.id || oneProject || undefined} title={`New task in ${adding.name}`}
           defaults={{
             status_id: adding.statuses[0].id,
-            assignee_id: employee === 'me' ? user.id : /^\d+$/.test(employee) ? Number(employee) : null, // one person chosen: new tasks go to them
             ...(sprintId ? {} : { start_date: from, due_date: to }),
             ...(addSprint ? { sprint_id: addSprint.id } : {}),
           }}
