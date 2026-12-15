@@ -13,7 +13,7 @@ const MAX_ROWS = 1000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const LOCATIONS = { local: ['local', 'on local'], staging: ['staging', 'on staging'], production: ['production', 'prod', 'live', 'on production'], external: ['external', 'on external'] };
 // Task Board stages (each maps to the first status of that board column)
-const STAGES = [['new', 'New'], ['design', 'In Design'], ['develop', 'In Develop'], ['testing', 'In Testing'], ['closed', 'Closed'], ['rejected', 'Rejected']];
+const STAGES = [['new', 'New'], ['design', 'Picked'], ['develop', 'In-Progress'], ['testing', 'Testing'], ['closed', 'Closed'], ['rejected', 'Rejected']];
 const norm = (v) => String(v ?? '').trim();
 const low = (v) => norm(v).toLowerCase();
 
@@ -83,7 +83,9 @@ function checkRow(req, raw, i, L, defaultProject) {
   }
   if (norm(raw.stage)) {
     const v = low(raw.stage).replace(/^in\s+/, '');
-    const st = STAGES.find(([k, label]) => k === v || label.toLowerCase() === low(raw.stage) || label.toLowerCase().replace(/^in /, '') === v);
+    // the stage names, their keys, and the older names (In Design, In Develop, In Testing) still work
+    const OLD_NAMES = { 'in design': 'design', design: 'design', 'in develop': 'develop', develop: 'develop', 'in progress': 'develop', inprogress: 'develop', 'in testing': 'testing' };
+    const st = STAGES.find(([k, label]) => k === v || label.toLowerCase() === low(raw.stage) || label.toLowerCase().replace(/^in /, '') === v || OLD_NAMES[low(raw.stage)] === k);
     const status = st && L.statuses.find(x => x.board_column === st[0]);
     if (status) { out.status_id = status.id; out.stage = st[1]; } else errors.push(`stage "${norm(raw.stage)}" not known (${STAGES.map(x => x[1]).join(', ')})`);
   }

@@ -160,7 +160,7 @@ export default function UploadTasksModal({ defaultProject, onClose, onDone }) {
       <details className="up-help small">
         <summary>Which columns can the file have?</summary>
         <p>Only <b>Subject</b> is needed (if it is empty, the start of the <b>Problem</b> is used). Optional: {COLUMNS.slice(1).map(([, l]) => l).join(', ')}.
-          Type and Priority use the names in the app (e.g. Bug, P2), Stage is New, In Design, In Develop, In Testing, Closed or Rejected (empty: New), Location is Local, Staging, Production or External, Assignee is a person's name or email, and dates are YYYY-MM-DD or DD/MM/YYYY.
+          Type and Priority use the names in the app (e.g. Bug, P2), Stage is New, Picked, In-Progress, Testing, Closed or Rejected (empty: New), Location is Local, Staging, Production or External, Assignee is a person's name or email, and dates are YYYY-MM-DD or DD/MM/YYYY.
           Without a due date, it is set from the priority and the working calendar.</p>
       </details>
       {(reading || (busy && !check)) && <p className="small muted">Reading and checking the file…</p>}

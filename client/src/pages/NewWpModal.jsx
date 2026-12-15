@@ -156,7 +156,7 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
   const taskType = meta.types.find(t => t.name === 'Task')?.id || meta.types[0]?.id;
   const [f, setF] = useState({
     type_id: taskType, subject: '', description: '', status_id: defStatus, priority_id: defPrio,
-    assignee_id: null, responsible_id: null, designer_id: null, developer_id: null, tester_id: null, parent_id: null, version_id: '', start_date: '', due_date: '', estimated_hours: '', log_hours: '',
+    assignee_id: null, responsible_id: null, designer_id: null, developer_id: null, tester_id: null, parent_id: null, version_id: '', start_date: '', due_date: '', estimated_hours: '2', log_hours: '',
     ...defaults,
   });
   const [files, setFiles] = useState([]);
@@ -275,7 +275,7 @@ export default function NewWpModal({ projectId: fixedProject, defaults = {}, onC
         <div className="form-grid three">
           <Field label="Start date"><input type="date" value={f.start_date || ''} onChange={(e) => set('start_date', e.target.value)} /></Field>
           <Field label="Estimated hours" hint="How long the task should take in total.">
-            <input type="number" min="0" step="0.5" value={f.estimated_hours} placeholder="e.g. 8" onChange={(e) => set('estimated_hours', e.target.value)} />
+            <input type="number" min="0" step="0.5" value={f.estimated_hours} placeholder="2" onChange={(e) => set('estimated_hours', e.target.value)} />
           </Field>
           <Field label="Hours spent so far" hint="Optional. Logged as your time for today.">
             <input type="number" min="0" max="24" step="0.25" value={f.log_hours} placeholder="0" onChange={(e) => set('log_hours', e.target.value)} />

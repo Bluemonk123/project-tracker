@@ -630,3 +630,8 @@ CREATE TABLE IF NOT EXISTS wp_timers (
 );
 CREATE INDEX IF NOT EXISTS idx_wp_timers_wp ON wp_timers(wp_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_wp_timers_user ON wp_timers(user_id, started_at);
+
+-- Every new task starts with a 2-hour estimate unless one is given.
+CREATE TRIGGER IF NOT EXISTS wp_default_estimate AFTER INSERT ON work_packages
+WHEN NEW.estimated_hours IS NULL OR NEW.estimated_hours = 0
+BEGIN UPDATE work_packages SET estimated_hours = 2 WHERE id = NEW.id; END;

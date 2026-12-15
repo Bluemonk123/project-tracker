@@ -761,6 +761,16 @@ function migrate() {
       setSetting('migration_statuses_six_v1', '1');
     });
   }
+  // Stage names (Dec 2026): In Design → Picked, In Develop → In-Progress, In Testing → Testing (New, Closed, Rejected stay).
+  if (!getSetting('migration_stage_names_v2')) {
+    for (const [col, name] of [['design', 'Picked'], ['develop', 'In-Progress'], ['testing', 'Testing']]) run('UPDATE statuses SET name = ? WHERE board_column = ?', name, col);
+    setSetting('migration_stage_names_v2', '1');
+  }
+  // Every task has an estimate: 2 hours where none was set (new tasks start at 2 hours too).
+  if (!getSetting('migration_default_estimate_2h_v1')) {
+    run('UPDATE work_packages SET estimated_hours = 2 WHERE estimated_hours IS NULL OR estimated_hours = 0');
+    setSetting('migration_default_estimate_2h_v1', '1');
+  }
   // Role list order (leadership, planning, build, testing, kept roles, outside people) and plain descriptions
   if (!getSetting('migration_role_order_v1')) {
     tx(() => {

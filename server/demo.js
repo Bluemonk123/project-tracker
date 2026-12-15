@@ -18,7 +18,7 @@ const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return is
 const ROLE_NAME = { Developer: 'Backend Developer', 'Team lead': 'Backend Developer', 'QA / Tester': 'Functional Testing', 'Product manager': 'Product Manager' };
 const role = (name) => get("SELECT id FROM roles WHERE name = ? AND scope = 'project'", ROLE_NAME[name] || name)?.id ?? null;
 // older status names (from before the six stages) still work here
-const OLD = { 'In progress': 'In Develop', 'On hold': 'In Develop', 'In review': 'In Testing', Tested: 'In Testing', 'To do': 'New', 'In specification': 'In Design', 'In design': 'In Design', 'In testing': 'In Testing', Done: 'Closed' };
+const OLD = { 'In progress': 'In-Progress', 'On hold': 'In-Progress', 'In review': 'Testing', Tested: 'Testing', 'To do': 'New', 'In specification': 'Picked', 'In design': 'Picked', 'In testing': 'Testing', Done: 'Closed' };
 const status = (name) => get('SELECT id FROM statuses WHERE name = ?', OLD[name] || name).id;
 const type = (name) => get('SELECT id FROM types WHERE name = ?', name).id;
 const prio = (name) => get("SELECT id FROM priorities WHERE name = ? OR name LIKE '% - ' || ?", name, name).id;

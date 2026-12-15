@@ -191,12 +191,12 @@ r.get('/work-packages', (req, res) => {
   res.json({ total, rows, relations });
 });
 
-// ---------- Kanban board (New / In Design / In Develop / In Testing / Closed) ----------
+// ---------- Kanban board (New / Picked / In-Progress / Testing / Closed) ----------
 export const BOARD_COLUMNS = [
   { key: 'new', name: 'New', color: '#8FD9C4' },
-  { key: 'design', name: 'In Design', color: '#B79BDB' },
-  { key: 'develop', name: 'In Develop', color: '#5BC8DE' },
-  { key: 'testing', name: 'In Testing', color: '#F39219' },
+  { key: 'design', name: 'Picked', color: '#B79BDB' },
+  { key: 'develop', name: 'In-Progress', color: '#5BC8DE' },
+  { key: 'testing', name: 'Testing', color: '#F39219' },
   { key: 'closed', name: 'Closed', color: '#7D8796' },
   { key: 'rejected', name: 'Rejected', color: '#C25B6B' },
 ];
@@ -388,7 +388,7 @@ r.get('/work-packages/export.csv', (req, res) => {
     ['start_date', 'Start date'], ['due_date', 'Due date'], ['closed_on', 'Closed on'], ['estimated_hours', 'Estimated hours'], ['spent_hours', 'Spent hours'],
     ['author_name', 'Created by'], ['created_at', 'Created'], ['updated_at', 'Updated']];
   const LABEL = {
-    board_column: { new: 'New', design: 'In Design', develop: 'In Develop', testing: 'In Testing', closed: 'Closed', rejected: 'Rejected' },
+    board_column: { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' },
     location: { local: 'On Local', staging: 'On Staging', production: 'On Production', external: 'On External' },
     source: { project: 'Project', ticket: 'Ticket', email: 'Email' },
   };
@@ -515,7 +515,7 @@ function nextNumber(projectId) {
 export const STAGE_FIELD = { design: 'designer_id', develop: 'developer_id', testing: 'tester_id' };
 const STAGE_LABEL = { designer_id: 'Designer', developer_id: 'Developer', tester_id: 'Tester' };
 const STAGE_ROLE = { designer_id: 'designer', developer_id: 'developer', tester_id: 'tester' };
-const STAGE_NAME = { tickets: 'Ticket', new: 'New', design: 'In Design', develop: 'In Develop', testing: 'In Testing', closed: 'Closed', rejected: 'Rejected' };
+const STAGE_NAME = { tickets: 'Ticket', new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' };
 const stageOf = (statusId) => get('SELECT board_column FROM statuses WHERE id = ?', statusId)?.board_column || 'develop';
 function enterStage(wpId, stage, userId) {
   run("UPDATE wp_stages SET left_at = datetime('now') WHERE wp_id = ? AND left_at IS NULL", wpId);

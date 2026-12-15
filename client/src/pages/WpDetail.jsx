@@ -120,9 +120,9 @@ const isImage = (a) => /^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.content_type 
 export const LOCATIONS = { local: 'On Local', staging: 'On Staging', production: 'On Production', external: 'On External' };
 export const STAGES = [
   { key: 'new', name: 'New', color: '#8FD9C4' },
-  { key: 'design', name: 'In Design', color: '#B79BDB', field: 'designer', role: 'Designer', activity: 'Design' },
-  { key: 'develop', name: 'In Develop', color: '#5BC8DE', field: 'developer', role: 'Developer', activity: 'Development' },
-  { key: 'testing', name: 'In Testing', color: '#F39219', field: 'tester', role: 'Tester', activity: 'Testing' },
+  { key: 'design', name: 'Picked', color: '#B79BDB', field: 'designer', role: 'Designer', activity: 'Design' },
+  { key: 'develop', name: 'In-Progress', color: '#5BC8DE', field: 'developer', role: 'Developer', activity: 'Development' },
+  { key: 'testing', name: 'Testing', color: '#F39219', field: 'tester', role: 'Tester', activity: 'Testing' },
   { key: 'closed', name: 'Closed', color: '#7D8796' },
   { key: 'rejected', name: 'Rejected', color: '#C25B6B' },
 ];

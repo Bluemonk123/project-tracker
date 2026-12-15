@@ -13,7 +13,7 @@ import { fmtDate, today, diffDays, fmtHours } from '../lib/format.js';
 import UploadTasksModal from './UploadTasks.jsx';
 
 export const SPRINT_STATE = { current: 'Current', planned: 'Future', ended: 'Completed' };
-const STAGE_NAME = { new: 'New', design: 'In Design', develop: 'In Develop', testing: 'In Testing', closed: 'Closed', rejected: 'Rejected' };
+const STAGE_NAME = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' };
 
 // "18 Nov – 29 Nov · 9 days left"
 export function sprintWhen(s) {
@@ -616,7 +616,7 @@ export function EndModal({ s, open, others, onClose, onDone }) {
               {!ended && <option value="keep">Keep them in {s.name}</option>}
             </select>
           </Field>
-          <p className="xs muted" style={{ margin: 0 }}>Tasks keep their stage (New, In Design, In Develop, In Testing). Closed and Rejected tasks stay in {s.name}.</p>
+          <p className="xs muted" style={{ margin: 0 }}>Tasks keep their stage (New, Picked, In-Progress, Testing). Closed and Rejected tasks stay in {s.name}.</p>
         </>
       )}
     </Modal>

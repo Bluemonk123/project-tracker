@@ -8,7 +8,7 @@ import Icon from '../components/Icon.jsx';
 import { Loading, ErrorBox, Empty, Modal, Field, UserSelect, Avatar, useAsync, confirmDialog } from '../components/ui.jsx';
 import { fmtDate, fmtDateTime, timeAgo } from '../lib/format.js';
 
-const STAGES = { new: 'New', design: 'In Design', develop: 'In Develop', testing: 'In Testing', closed: 'Closed', rejected: 'Rejected' };
+const STAGES = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' };
 const STAGE_COLOR = { new: '#3B6EA8', design: '#7A4FA3', develop: '#C98A1B', testing: '#2E8A9A', closed: '#33B014', rejected: '#8A94A6' };
 const ACCEPT = '.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.bmp,.svg,.pdf,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.md,.eml,.msg';
 const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
