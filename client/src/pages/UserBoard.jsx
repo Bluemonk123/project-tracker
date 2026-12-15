@@ -222,12 +222,7 @@ export default function UserBoard() {
                         <td className="num" onClick={(e) => e.stopPropagation()}>
                           {u.absent_days ? <Link to={`/time?tab=leave&month=${range.from.slice(0, 7)}`} className="ub-absent" title="Open the Leave calendar">{h2(u.absent_hours)}<div className="xs muted">{u.absent_days} day{u.absent_days === 1 ? '' : 's'} leave</div></Link> : <span className="muted">0 h</span>}
                         </td>
-                        <td className="num" onClick={(e) => data.can_edit_capacity && e.stopPropagation()}>
-                          {data.can_edit_capacity
-                            ? <input type="number" className="ub-cap" min="0" max="24" step="0.5" defaultValue={u.daily_hours ?? data.hours_per_day} key={`${u.id}-${u.daily_hours}-${data.hours_per_day}`} title={u.daily_hours == null ? 'From the Working calendar' : 'Set for this person'}
-                                aria-label={`Daily capacity for ${u.name} (hours)`} onBlur={(e) => saveCapacity(u, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-                            : h2(u.capacity)}
-                        </td>
+                        <td className="num" title={u.daily_hours == null ? 'Daily working hours from Time → Working calendar' : 'Set for this person'}>{h2(u.capacity)}</td>
                         <td className="num">
                           <div className="ub-util"><span>{h2(u.utilization)}</span><span className={`xs ${pct > 100 ? 'danger-text' : 'muted'}`}>{pct}%</span></div>
                           <div className="ub-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, pct)}%` }} className={pct > 100 ? 'over' : ''} /></div>
