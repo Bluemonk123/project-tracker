@@ -1962,3 +1962,9 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-sol-tabs button:hover { color: var(--ink); }
 .wp-sol-body { display: flex; flex-direction: column; gap: 6px; }
 .wp-comments .wp-comment-box { margin-top: 10px; }
+/* expanded stage view: timer buttons beside the stage dropdown, always shown */
+.kbx-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.kbx-actions .kb-tm { margin: 0; }
+.kbx-actions .kb-tm.idle { opacity: 1; }
+.kbx-actions .kb-tm-btn { border-color: var(--line); background: var(--surface); }
+.kbx-sprint { padding-right: 28px; text-overflow: ellipsis; max-width: 100%; }

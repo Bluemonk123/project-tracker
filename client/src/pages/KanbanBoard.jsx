@@ -107,7 +107,7 @@ function SprintSelect({ w, sprints, onSprint }) {
   );
 }
 
-function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
+function ExpandedCard({ w, columns, onMove, sprints, onSprint, onTimer }) {
   const openTask = useOpenTask();
   const { meta } = useApp();
   const dueOn = meta?.due_dates !== false;
@@ -118,7 +118,7 @@ function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
       onClick={() => openTask(w.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openTask(w.id); }}>
       <div className="kbx-top">
         <span className="kbx-proj ellipsis">{w.project_name} · {w.key}</span>
-        <StageSelect w={w} columns={columns} onMove={onMove} />
+        <span className="kbx-actions"><CardTimer w={w} onChanged={onTimer} /><StageSelect w={w} columns={columns} onMove={onMove} /></span>
       </div>
       <div className="kbx-type-row"><span className="kb-type-pill" style={{ '--c': w.type_color }}>{w.type_name}</span></div>
       <div className="kbx-module ellipsis">{w.module || <span className="muted">No module</span>}</div>
@@ -127,19 +127,18 @@ function ExpandedCard({ w, columns, onMove, sprints, onSprint }) {
       <dl className="kbx-meta">
         <div><dt>Requestor</dt><dd className="ellipsis">{w.requested_by || <span className="muted">—</span>}</dd></div>
         <div><dt>Assignee</dt><dd className="ellipsis">{w.assignee_name ? <><Avatar id={w.assignee_id} name={w.assignee_name} size={18} />{w.assignee_name}</> : <span className="muted">Unassigned</span>}</dd></div>
-        <div><dt>Date assigned</dt><dd>{w.assigned_at ? fmtDate(dayOf(w.assigned_at), { year: true }) : <span className="muted">—</span>}</dd></div>
+        <div><dt>Sprint</dt><dd><SprintSelect w={w} sprints={sprints} onSprint={onSprint} /></dd></div>
         {dueOn && <div><dt>Due Date</dt><dd>
           <span className={overdue ? 'danger-text' : ''}>{w.due_date ? fmtDate(w.due_date, { year: true }) : <span className="muted">No due date</span>}</span>
           {age != null && <span className={age > 14 && !w.is_closed ? 'kbx-old' : 'muted'}>- {ageText(age)}</span>}
         </dd></div>}
         <div><dt>Priority</dt><dd><span className="kbx-prio" style={{ '--c': w.priority_color }}>{w.priority_name || '—'}</span></dd></div>
-        <div><dt>Sprint</dt><dd><SprintSelect w={w} sprints={sprints} onSprint={onSprint} /></dd></div>
       </dl>
     </article>
   );
 }
 
-function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSprint }) {
+function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSprint, onTimer }) {
   const { meta } = useApp();
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('age');
@@ -197,7 +196,7 @@ function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSpri
         <span className="small muted" style={{ marginLeft: 'auto' }}>{list.length === items.length ? '' : `${list.length} of ${items.length}`}</span>
       </div>
       <div className="kbx-grid" style={{ '--cc': col.color }}>
-        {sorted.map(w => <ExpandedCard key={w.id} w={w} columns={columns} onMove={onMove} sprints={sprints} onSprint={onSprint} />)}
+        {sorted.map(w => <ExpandedCard key={w.id} w={w} columns={columns} onMove={onMove} sprints={sprints} onSprint={onSprint} onTimer={onTimer} />)}
         {!sorted.length && <div className="kb-empty">No tasks{needle ? ' match' : ''}.</div>}
       </div>
     </Modal>
@@ -591,7 +590,7 @@ export default function KanbanBoard({ project }) {
       {raising && <RaiseTicketModal onClose={() => setRaising(false)} />}
       {expanded && data && (() => {
         const c = data.columns.find(x => x.key === expanded);
-        return c ? <StageModal col={c} items={byColumn(c)} columns={columns} onMove={drop} onClose={() => setExpanded(null)} sprints={sprints} onSprint={moveSprint} /> : null;
+        return c ? <StageModal col={c} items={byColumn(c)} columns={columns} onMove={drop} onClose={() => setExpanded(null)} sprints={sprints} onSprint={moveSprint} onTimer={reload} /> : null;
       })()}
       {converting && (
         <ConvertTicketModal ticket={converting.ticket} column={converting.col} sprints={sprints}
