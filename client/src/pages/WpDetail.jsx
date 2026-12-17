@@ -102,7 +102,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
   const pct = est ? Math.min(100, (spent / est) * 100) : 0;
   return (
     <section className={`wp-sec s-timer${running ? ' running' : paused ? ' paused' : ''}`}>
-      <div className="wp-band">Timer{active && <span>{running ? 'Running' : 'Paused'} · started {stamp(t.started_at)}</span>}</div>
+      <div className="wp-band">Timer</div>
       <div className="wp-sec-body">
         <div className="wp-timer">
           <div className="wp-timer-info">
