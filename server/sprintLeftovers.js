@@ -12,7 +12,7 @@ export function returnLeftovers() {
     tx(() => {
       for (const w of open) {
         run("UPDATE work_packages SET sprint_id = NULL, updated_at = datetime('now') WHERE id = ?", w.id);
-        run('INSERT INTO journals(wp_id, user_id, notes, changes) VALUES(?,?,?,?)', w.id, null, `${s.name} ended: back to "Not in a sprint".`, JSON.stringify({ sprint_id: [s.id, null] }));
+        run('INSERT INTO journals(wp_id, user_id, notes, changes, author_name) VALUES(?,?,?,?,?)', w.id, null, `${s.name} ended: back to "Not in a sprint".`, JSON.stringify({ sprint_id: [s.id, null] }), 'System'); // done automatically, not by a person
       }
       run("UPDATE sprints SET leftovers_at = datetime('now') WHERE id = ?", s.id);
     });

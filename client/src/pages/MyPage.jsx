@@ -24,7 +24,7 @@ export function ActivityItem({ a }) {
   return (
     <li>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="small"><b>{a.user_name || 'Someone'}</b> {what} <Link to={`/wp/${a.wp_id}`}>{a.key}</Link></div>
+        <div className="small"><b>{a.user_name || (a.user_id ? 'Someone' : 'System')}</b> {what} <Link to={`/wp/${a.wp_id}`}>{a.key}</Link></div>
         <div className="ellipsis small soft">{a.subject}</div>
       </div>
       <span className="xs muted nowrap">{timeAgo(a.created_at)}</span>

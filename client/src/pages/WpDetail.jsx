@@ -261,9 +261,9 @@ function Journal({ j, label, canEditOwn, onSaved }) {
   const save = async () => { if (await run(() => api.patch(`/journals/${j.id}`, { notes: text }))) { setEditing(false); onSaved(); } };
   return (
     <div className="journal" id={`j${j.id}`}>
-      <Avatar id={j.user_id} name={j.user_name || 'Someone'} size="sm" />
+      <Avatar id={j.user_id} name={j.user_name || (j.user_id ? 'Someone' : 'System')} size="sm" />
       <div className="body">
-        <div className="meta"><b>{j.user_name || 'Someone'}</b> {created ? 'created this task' : j.kind === 'note' ? 'added a solution note' : j.notes && !Object.keys(changes).length ? 'commented' : 'made changes'} <span title={fmtDateTime(j.created_at)}>{timeAgo(j.created_at)}</span>
+        <div className="meta"><b>{j.user_name || (j.user_id ? 'Someone' : 'System')}</b> {created ? 'created this task' : j.kind === 'note' ? 'added a solution note' : j.notes && !Object.keys(changes).length ? 'commented' : 'made changes'} <span title={fmtDateTime(j.created_at)}>{timeAgo(j.created_at)}</span>
           {canEditOwn && j.user_id === user.id && j.notes && !editing && <button className="btn sm ghost" style={{ height: 22, marginLeft: 6 }} onClick={() => setEditing(true)}>Edit</button>}
         </div>
         {!created && Object.keys(changes).length > 0 && (
@@ -341,6 +341,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
   const [comment, setComment] = useState('');
   const [note, setNote] = useState('');
   const [solTab, setSolTab] = useState('notes');
+  const [allActivity, setAllActivity] = useState(false);
   const [modal, setModal] = useState(null);
   const [tab, setTab] = useState('comments');
   const [preview, setPreview] = useState(null); // an image attachment shown large
@@ -596,9 +597,15 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
             </div>
           </section>
           <section className="wp-sec s-act">
-            <div className="wp-band">Activity</div>
+            <div className="wp-band">Activity<span>{comments.length}</span></div>
             <div className="wp-sec-body wp-activity">
-              {comments.map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
+              {/* newest first; the latest 4, "View all" for the rest */}
+              {[...comments].reverse().slice(0, allActivity ? undefined : 4).map(j => <Journal key={j.id} j={j} label={label} canEditOwn onSaved={reload} />)}
+              {comments.length > 4 && (
+                <button type="button" className="link-btn wp-act-more" onClick={() => setAllActivity(v => !v)}>
+                  {allActivity ? 'Show less' : `View all (${comments.length})`}
+                </button>
+              )}
               {wp.meetings.length > 0 && <>
                 <div className="small soft" style={{ margin: '14px 0 6px' }}>Discussed in meetings</div>
                 {wp.meetings.map(m => <div key={m.id} className="small"><Link to={`/meetings/${m.id}`}>{m.title}</Link> <span className="muted">{fmtDate(m.starts_at.slice(0, 10))}</span></div>)}
