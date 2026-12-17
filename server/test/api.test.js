@@ -1568,6 +1568,14 @@ test('work timer: reassigning stops the previous person\'s timer, the timer foll
   await admin.post(`/work-packages/${w.id}/timer`, { action: 'start' });
   d = (await dev.get(`/work-packages/${w.id}`)).data;
   assert.equal(d.timer.user_id, me.id); assert.equal(d.timer.state, 'running', 'everyone sees the new assignee\'s timer');
+  // User Board: each person is credited with their own hours on the task, whoever holds it now
+  run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date(Date.now() - 600 * 1000).toISOString(), w.id);
+  const day = new Date(Date.now() - 1800 * 1000).toLocaleDateString('en-CA'), today = new Date().toLocaleDateString('en-CA');
+  const ub = (await admin.get(`/user-board?sprint_id=0&from=${day}&to=${today}&project_id=${p.id}&all=1`)).data;
+  const devRow = ub.users.find(u => u.id === ids.dev);
+  assert.ok(devRow.hours >= 0.5, `previous assignee keeps their hours (${devRow.hours})`);
+  assert.ok(ub.sessions.some(x => x.user_id === ids.dev && x.wp_id === w.id), 'and the task shows in their work list');
+  assert.ok(ub.users.find(u => u.id === me.id).hours > 0, 'the new assignee\'s running time counts for them');
 });
 
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
