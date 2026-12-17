@@ -123,6 +123,9 @@ export function createApp() {
       if (file.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json');
       if (/[\\/]sw\.js$/.test(file)) res.setHeader('Service-Worker-Allowed', '/');
     } }));
+    // A missing built file (an old script name after a release, say) is a real 404, never the app page: served as
+    // the page, a browser or the installed app's offline copy would run HTML as a script and show a blank screen.
+    app.get(/^\/(assets\/.*|[^/]+\.(js|css|png|svg|ico|webmanifest|json|map|woff2?))$/, (_req, res) => res.status(404).type('text/plain').set('Cache-Control', 'no-store').send('Not found'));
     app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
   } else {
     app.get('/', (_req, res) => res.type('text').send('The web interface has not been built yet. Run "npm run build" and restart.'));

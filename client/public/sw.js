@@ -3,8 +3,8 @@
 // - Built files (/assets/..., hashed names) are kept after the first load.
 // - Pages: network first, but never wait more than 8 seconds when a saved copy exists (a slow or stuck
 //   mobile connection must not leave the installed app on its splash screen); offline, the saved copy opens.
-const SHELL = 'pt-shell-v2';
-const ASSETS = 'pt-assets-v2';
+const SHELL = 'pt-shell-v3';
+const ASSETS = 'pt-assets-v3';
 const NAV_WAIT_MS = 8000;
 
 self.addEventListener('install', (e) => {
@@ -23,10 +23,13 @@ self.addEventListener('activate', (e) => {
 // app stays blank): copy it into a fresh response.
 const clean = (res) => (res.redirected ? res.blob().then(body => new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers })) : res);
 
+// Built files are scripts, styles, fonts and images; an HTML answer for one is the app page served by mistake.
+const isPage = (res) => /text\/html/i.test(res.headers.get('content-type') || '');
+
 async function page(req) {
   const saved = await caches.match('/');
   const net = fetch(req).then(async (res) => {
-    if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(SHELL).then(c => c.put('/', copy)).catch(() => {}); }
+    if (res.ok && res.type === 'basic' && isPage(res)) { const copy = res.clone(); caches.open(SHELL).then(c => c.put('/', copy)).catch(() => {}); }
     return clean(res);
   });
   if (!saved) return net.catch(() => Response.error());
@@ -44,9 +47,10 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/assets/')) {
     e.respondWith(caches.open(ASSETS).then(async c => {
       const hit = await c.match(req);
-      if (hit) return hit;
+      if (hit && !isPage(hit)) return hit;
+      if (hit) c.delete(req).catch(() => {}); // a page saved in place of a file: drop it
       const res = await fetch(req);
-      if (res.ok) c.put(req, res.clone()).catch(() => {});
+      if (res.ok && !isPage(res)) c.put(req, res.clone()).catch(() => {}); // keep only real files, never a page
       return res;
     }));
   }

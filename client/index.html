@@ -16,6 +16,26 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Safety net: if the app has not drawn anything after 10 s (its script failed to load), offer Reload and a
+         clean Reset (clears the offline copy and service worker) instead of leaving a blank page. -->
+    <script>
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        if (!root || root.children.length) return;
+        root.innerHTML = '<div style="font:15px/1.5 system-ui,sans-serif;max-width:380px;margin:18vh auto;padding:24px;text-align:center;color:#1f2937">'
+          + '<b style="font-size:17px">Project Tracker did not load</b><p style="color:#6b7280;margin:6px 0 16px">Reload the page. If it stays blank, reset the app (you may need to sign in again).</p>'
+          + '<button id="pt-reload" style="padding:8px 16px;border-radius:8px;border:0;background:#D97706;color:#fff;font-weight:600;margin:0 4px;cursor:pointer">Reload</button>'
+          + '<button id="pt-reset" style="padding:8px 16px;border-radius:8px;border:1px solid #d1d5db;background:#fff;margin:0 4px;cursor:pointer">Reset app</button></div>';
+        document.getElementById('pt-reload').onclick = function () { location.reload(); };
+        document.getElementById('pt-reset').onclick = function () {
+          var done = function () { location.replace('/?fresh=' + Date.now()); };
+          var jobs = [];
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+          Promise.all(jobs).then(done, done);
+        };
+      }, 10000);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
