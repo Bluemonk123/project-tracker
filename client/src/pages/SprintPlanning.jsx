@@ -447,7 +447,7 @@ export default function SprintPlanning() {
                   onChange={(id) => { const sp = sprints.find(x => x.id === id); if (sp) move(selected, sp); }} />
               </div>
               {rows.some(r => selected.includes(r.id) && r.sprint_id) && <button type="button" className="btn sm" onClick={() => move(selected, null)}>Take out of sprint</button>}
-              {sl.data?.can_create && <button type="button" className="btn sm" onClick={() => setModal({ taskIds: selected })}><Icon name="plus" />New sprint with these</button>}
+              {sl.data?.can_create && <button type="button" className="btn sm" onClick={() => setModal({ taskIds: selected })}><Icon name="plus" />Create New Sprint</button>}
               <button type="button" className="btn sm ghost" onClick={() => setSelected([])}>Clear</button>
             </div>
           )}
