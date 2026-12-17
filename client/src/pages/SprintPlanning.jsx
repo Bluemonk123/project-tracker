@@ -33,7 +33,7 @@ export function useVersions(projectId) {
 }
 
 // Search-and-select list of sprints, in order of their scheduled dates. value: a sprint id or null (no sprint).
-export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 'No sprint: tasks by dates', withProject, noneLast = false }) {
+export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 'No sprint: tasks by dates', withProject, noneLast = false, noNone = false, disabled = false }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const ref = useRef(null);
@@ -58,7 +58,7 @@ export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 
   const pick = (id) => { onChange(id); setOpen(false); setQ(''); };
   return (
     <div className="sprint-picker" ref={ref}>
-      <button type="button" className="sprint-picker-btn" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}>
+      <button type="button" className="sprint-picker-btn" onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open} disabled={disabled}>
         {cur ? <><span className="sp-code">{sprintCode(cur.id)}</span><span className="ellipsis">{cur.name}{withProject && cur.project_identifier ? ` · ${cur.project_identifier}` : ''}</span><span className={`sp-state ${cur.state}`}>{cur.id === currentId ? 'Current' : SPRINT_STATE[cur.state]}</span></>
           : <span className="ellipsis muted">{noneLabel}</span>}
         <Icon name="chevronDown" size={15} />
@@ -68,7 +68,7 @@ export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 
           <input ref={input} type="search" placeholder="Search by name or code (SPR-…)" value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); if (e.key === 'Enter') { e.preventDefault(); if (list[0]) pick(list[0].id); } }} />
           <div className="sprint-picker-list">
-            {!needle && !noneLast && <button type="button" role="option" aria-selected={!value} className={`sprint-opt${!value ? ' active' : ''}`} onClick={() => pick(null)}><span className="muted">{noneLabel}</span></button>}
+            {!needle && !noneLast && !noNone && <button type="button" role="option" aria-selected={!value} className={`sprint-opt${!value ? ' active' : ''}`} onClick={() => pick(null)}><span className="muted">{noneLabel}</span></button>}
  {list.map((s, i) => [
               (i === 0 || list[i - 1].state !== s.state) && <div key={`g-${s.state}`} className="sprint-picker-group">{GROUP[s.state] || SPRINT_STATE[s.state]}</div>,
               <button type="button" key={s.id} role="option" aria-selected={s.id === value} className={`sprint-opt${s.id === value ? ' active' : ''}`} onClick={() => pick(s.id)}>
@@ -80,7 +80,7 @@ export function SprintPicker({ sprints, value, onChange, currentId, noneLabel = 
               </button>,
             ])}
             {!list.length && <div className="xs muted" style={{ padding: 10 }}>No sprint matches.</div>}
-            {noneLast && <button type="button" role="option" aria-selected={!value} className={`sprint-opt sprint-opt-none${!value ? ' active' : ''}`} onClick={() => pick(null)}><span><b>{noneLabel}</b></span></button>}
+            {noneLast && !noNone && <button type="button" role="option" aria-selected={!value} className={`sprint-opt sprint-opt-none${!value ? ' active' : ''}`} onClick={() => pick(null)}><span><b>{noneLabel}</b></span></button>}
           </div>
         </div>
       )}
@@ -440,11 +440,12 @@ export default function SprintPlanning() {
           {selected.length > 0 && (
             <div className="bulkbar">
               <b className="small">{selected.length} selected</b>
-              <select aria-label="Add to sprint" value="" disabled={busy || !addable.length}
-                onChange={(e) => { const s = sprints.find(x => x.id === Number(e.target.value)); if (s) move(selected, s); }}>
-                <option value="">{addable.length ? 'Add to sprint…' : 'No sprint open for planning'}</option>
-                {addable.map(s => <option key={s.id} value={s.id}>{sprintOption(s, projectIds.length !== 1)}</option>)}
-              </select>
+              {/* same picker as the Sprint filter; completed sprints are left out */}
+              <div className="bulk-sprint">
+                <SprintPicker sprints={addable.filter(s => s.state !== 'ended')} value={null} currentId={sl.data?.current_id} noNone disabled={busy || !addable.some(s => s.state !== 'ended')}
+                  noneLabel={addable.some(s => s.state !== 'ended') ? 'Add to sprint…' : 'No sprint open for planning'} withProject={projectIds.length !== 1}
+                  onChange={(id) => { const sp = sprints.find(x => x.id === id); if (sp) move(selected, sp); }} />
+              </div>
               {rows.some(r => selected.includes(r.id) && r.sprint_id) && <button type="button" className="btn sm" onClick={() => move(selected, null)}>Take out of sprint</button>}
               {sl.data?.can_create && <button type="button" className="btn sm" onClick={() => setModal({ taskIds: selected })}><Icon name="plus" />New sprint with these</button>}
               <button type="button" className="btn sm ghost" onClick={() => setSelected([])}>Clear</button>

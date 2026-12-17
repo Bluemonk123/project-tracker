@@ -1978,3 +1978,4 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-spent-past-row.total { border-top: 1px dashed var(--line); padding-top: 6px; color: var(--ink-2); }
 .kb-tm.done .kb-tm-clock { color: var(--ink-2); background: var(--sunken); border: 1px solid var(--line); }
 .wp-act-more { margin-top: 10px; font-weight: 600; font-size: var(--fs-sm); }
+.bulkbar .bulk-sprint { flex: 1 1 260px; min-width: 220px; } .bulkbar .bulk-sprint .sprint-picker, .bulkbar .bulk-sprint .sprint-picker-btn { width: 100%; }
