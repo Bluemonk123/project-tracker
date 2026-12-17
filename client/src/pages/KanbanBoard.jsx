@@ -231,9 +231,9 @@ function CardTimer({ w, onChanged }) {
     <span className={`kb-tm${running ? ' running' : paused ? ' paused' : ' idle'}`} {...stopEv}>
       {(running || paused) && <span className="kb-tm-clock" title={running ? 'Timer running' : 'Timer paused'}>{clock}</span>}
       {running
-        ? <button type="button" className="kb-tm-btn" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause the timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={13} /></button>
-        : <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume the timer' : 'Start the timer'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={13} /></button>}
-      {(running || paused) && <button type="button" className="kb-tm-btn stop" disabled={busy} onClick={(e) => act(e, 'stop')} title="Stop and record the hours" aria-label={`Stop timer on ${w.key}`}><Icon name="stop" size={13} /></button>}
+        ? <button type="button" className="kb-tm-btn pause" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause the timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={14} /></button>
+        : <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume the timer' : 'Start the timer'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={14} /></button>}
+      {(running || paused) && <button type="button" className="kb-tm-btn stop" disabled={busy} onClick={(e) => act(e, 'stop')} title="Stop and record the hours" aria-label={`Stop timer on ${w.key}`}><Icon name="stop" size={14} /></button>}
     </span>
   );
 }
@@ -453,7 +453,7 @@ export default function KanbanBoard({ project }) {
           )}
           {sprint?.state === 'planned' && sprint.can_manage && <SprintSchedule s={sprint} onChanged={() => { sl.reload(); reload(); }} />}
           <span className="spacer" />
-          {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
+          {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={14} />End now</button>}
           {sprint?.state === 'ended' && sprint.can_end && sprint.open_count > 0 && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {sprint.open_count} unfinished</button>}
           <BoardSwitch current="sprint" />
         </div>
