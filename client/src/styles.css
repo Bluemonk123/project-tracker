@@ -1976,3 +1976,4 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-spent-past { margin-top: 10px; display: grid; gap: 6px; }
 .wp-spent-past-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .wp-spent-past-row.total { border-top: 1px dashed var(--line); padding-top: 6px; color: var(--ink-2); }
+.kb-tm.done .kb-tm-clock { color: var(--ink-2); background: var(--sunken); border: 1px solid var(--line); }

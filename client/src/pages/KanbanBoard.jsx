@@ -216,7 +216,11 @@ function CardTimer({ w, onChanged }) {
   useEffect(() => { setT(w.timer); }, [w.timer]);
   const running = t?.state === 'running', paused = t?.state === 'paused';
   useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
-  if (w.is_closed) return null;
+  // Closed / Rejected: the timer has stopped; show the total time recorded on the task (grey, no buttons)
+  if (w.is_closed) {
+    const h = Number(w.spent_hours) || 0;
+    return h > 0 ? <span className="kb-tm done"><span className="kb-tm-clock" title="Total time recorded on this task">{hmsShort(Math.round(h * 3600))}</span></span> : null;
+  }
   const active = running || paused;
   const own = !w.assignee_id || w.assignee_id === user.id; // only the current assignee has the buttons
   const controls = own && (w.can_log || w.can_edit);
