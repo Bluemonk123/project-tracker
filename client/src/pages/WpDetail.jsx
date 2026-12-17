@@ -78,7 +78,9 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
   useEffect(() => { setT(wp.timer); }, [wp.timer]);
   const running = t?.state === 'running';
   const paused = t?.state === 'paused';
-  useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
+  const others = wp.other_timers || []; // other people's running / paused timers on this task (read only)
+  const anyLive = running || others.some(o => o.state === 'running');
+  useEffect(() => { if (!anyLive) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [anyLive]);
   const secs = liveSeconds(t);
   const act = async (action) => {
     setBusy(true);
@@ -94,7 +96,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
   const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
   const est = Number(wp.estimated_hours) || 0;
   // Spent: hours already logged, plus the stretch running now
-  const spent = (Number(wp.spent_hours) || 0) + liveRun(t) / 3600; // logged hours + the stretch running now
+  const spent = (Number(wp.spent_hours) || 0) + (liveRun(t) + others.reduce((n, o) => n + liveRun(o), 0)) / 3600; // logged hours + every stretch running now
   const pct = est ? Math.min(100, (spent / est) * 100) : 0;
   return (
     <section className={`wp-sec s-timer${running ? ' running' : paused ? ' paused' : ''}`}>
@@ -120,6 +122,18 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
             {active && <button type="button" className="btn sm icon danger-ghost" disabled={busy} onClick={() => act('stop')} title="Stop and record the hours" aria-label="Stop timer"><Icon name="stop" size={14} /></button>}
           </div>}
         </div>
+        {others.length > 0 && (
+          <ul className="wp-timer-others" aria-label="Other people's timers on this task">
+            {others.map(o => (
+              <li key={o.id} className={o.state}>
+                <Avatar id={o.user_id} name={o.user_name} size={20} />
+                <span className="grow ellipsis">{o.user_name}</span>
+                <span className="xs soft">{o.state === 'running' ? 'Running' : 'Paused'}</span>
+                <b className="wp-timer-mini">{hms(liveSeconds(o))}</b>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="wp-spent">
           <span className="k">Spent</span>
           <span><b>{fmtHours(Math.round(spent * 100) / 100)}</b> <span className="xs soft">{est ? `of ${fmtHours(est)} estimated` : 'no estimate'}</span></span>

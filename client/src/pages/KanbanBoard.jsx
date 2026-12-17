@@ -204,36 +204,48 @@ function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSpri
   );
 }
 
-// Play / Pause / Stop for the signed-in person's work timer, on a board card (same timer as the task panel).
+const hmsShort = (secs) => `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`; // h:mm:ss
+const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+
+// The work timers on a board card: the signed-in person's own (Play / Pause) and, read only, anyone else's running or
+// paused timer on the task, so everybody can see who is working on it right now.
 function CardTimer({ w, onChanged }) {
   const { toast } = useApp();
   const [t, setT] = useState(w.my_timer);
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => { setT(w.my_timer); }, [w.my_timer]);
+  const others = w.other_timers || [];
   const running = t?.state === 'running', paused = t?.state === 'paused';
-  useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
-  if (w.is_closed || !(w.can_log || w.can_edit)) return null;
-  const secs = liveSeconds(t);
-  const clock = `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`; // h:mm:ss, ticking every second
+  const anyLive = running || others.some(o => o.state === 'running');
+  useEffect(() => { if (!anyLive) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [anyLive]);
+  if (w.is_closed) return null;
+  const mine = w.can_log || w.can_edit;
+  if (!mine && !others.length) return null;
   const act = async (e, action) => {
     e.stopPropagation(); e.preventDefault();
     setBusy(true);
     try {
       const r = await api.post(`/work-packages/${w.id}/timer`, { action });
       setT(r.timer && r.timer.state !== 'stopped' ? r.timer : null);
-      if (action === 'stop') toast(`${w.key}: timer stopped, ${r.timer?.seconds ? (r.timer.seconds / 3600).toFixed(2) : '0'} h recorded`);
-      onChanged?.(); // stop / pause add the hours to Spent
+      onChanged?.(); // pause adds the hours to Spent
     } catch (err) { toast(err.message, 'error'); }
     setBusy(false);
   };
   const stopEv = { onClick: (e) => e.stopPropagation(), onMouseDown: (e) => e.stopPropagation(), onKeyDown: (e) => e.stopPropagation(), draggable: false, onDragStart: (e) => { e.preventDefault(); e.stopPropagation(); } };
+  const first = others[0];
   return (
     <span className={`kb-tm${running ? ' running' : paused ? ' paused' : ' idle'}`} {...stopEv}>
-      {(running || paused) && <span className="kb-tm-clock" title={running ? 'Timer running' : 'Timer paused'}>{clock}</span>}
-      {running
-        ? <button type="button" className="kb-tm-btn pause" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause the timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={14} /></button>
-        : <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume the timer' : 'Start the timer'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={14} /></button>}
+      {first && (
+        <span className={`kb-tm-clock other ${first.state}`}
+          title={others.map(o => `${o.user_name}: ${o.state === 'running' ? 'running' : 'paused'} ${hmsShort(liveSeconds(o))}`).join('\n')}>
+          <span className="kb-tm-who">{initials(first.user_name)}</span>{hmsShort(liveSeconds(first))}{others.length > 1 && <span className="kb-tm-more">+{others.length - 1}</span>}
+        </span>
+      )}
+      {(running || paused) && <span className="kb-tm-clock" title={running ? 'Your timer is running' : 'Your timer is paused'}>{hmsShort(liveSeconds(t))}</span>}
+      {mine && (running
+        ? <button type="button" className="kb-tm-btn pause" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause your timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={14} /></button>
+        : <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume your timer' : 'Start your timer'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={14} /></button>)}
       {/* Stop lives in the task panel; moving the card to Closed / Rejected also stops the timer */}
     </span>
   );

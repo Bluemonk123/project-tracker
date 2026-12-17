@@ -90,6 +90,20 @@ export function reopenTimersForTask(wpId) {
 }
 
 // The signed-in person's timer on each of these tasks (running or paused), for the board cards.
+// Everyone else's running / paused timers on each of these tasks, with their names, so anyone can see who is
+// working on a task right now (read only: each person controls only their own timer).
+export function otherTimers(wpIds, userId) {
+  const out = new Map();
+  if (!wpIds.length) return out;
+  for (const t of all(`SELECT t.*, u.name AS user_name FROM wp_timers t JOIN users u ON u.id = t.user_id
+                       WHERE t.user_id <> ? AND t.state IN ('running','paused') AND t.wp_id IN (${wpIds.map(() => '?').join(',')})
+                       ORDER BY t.state = 'running' DESC, t.id`, userId, ...wpIds)) {
+    if (!out.has(t.wp_id)) out.set(t.wp_id, []);
+    out.get(t.wp_id).push({ ...timerView(t), user_id: t.user_id, user_name: t.user_name });
+  }
+  return out;
+}
+
 export function myTimers(wpIds, userId) {
   if (!wpIds.length) return new Map();
   return new Map(all(`SELECT * FROM wp_timers WHERE user_id = ? AND state IN ('running','paused') AND wp_id IN (${wpIds.map(() => '?').join(',')}) ORDER BY id`, userId, ...wpIds).map(t => [t.wp_id, timerView(t)]));

@@ -1516,6 +1516,21 @@ test('work timer: one person can run timers on several tasks at once', async () 
   assert.equal((await admin.get(`/work-packages/${b.id}`)).data.timer.state, 'running', 'resuming one leaves the other running');
 });
 
+test('work timer: everyone sees other people\'s live timers on a task (board card and task detail)', async () => {
+  const p = (await admin.post('/projects', { name: 'Seen timers', identifier: 'SEEN' })).data;
+  await admin.post(`/projects/${p.identifier}/members`, { user_id: ids.dev, role_id: 3 });
+  const w = (await admin.post('/work-packages', { project_id: p.id, subject: 'watched', assignee_id: ids.dev })).data;
+  await dev.post(`/work-packages/${w.id}/timer`, { action: 'start' });
+  const d = (await admin.get(`/work-packages/${w.id}`)).data;
+  assert.equal(d.other_timers.length, 1); assert.equal(d.other_timers[0].user_id, ids.dev); assert.equal(d.other_timers[0].state, 'running');
+  assert.ok(d.other_timers[0].user_name);
+  const iso = new Date().toLocaleDateString('en-CA');
+  const card = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}`)).data.rows.find(x => x.id === w.id);
+  assert.equal(card.other_timers[0].user_id, ids.dev);
+  assert.equal(card.my_timer, null, 'my own timer stays separate');
+  assert.equal((await dev.get(`/work-packages/${w.id}`)).data.other_timers.length, 0, 'own timer is not listed as someone else\'s');
+});
+
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
   assert.equal((await dev.get('/timelines')).status, 403, 'off by default');
   const p = (await admin.post('/projects', { name: 'Timeline P', identifier: 'TLP' })).data;

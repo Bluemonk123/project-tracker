@@ -1972,3 +1972,14 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .kbx-actions .kb-tm.idle { opacity: 1; }
 .kbx-sprint { padding-right: 28px; text-overflow: ellipsis; max-width: 100%; }
 @media (hover: none) { .kb-tm-btn { width: 22px; height: 22px; } .kb-tm-btn svg { width: 11px; height: 11px; } }
+/* someone else's timer on a board card (read only): their initials + time, outlined instead of filled */
+.kb-tm-clock.other { gap: 3px; background: transparent !important; border: 1px solid currentColor; padding: 1px 3px 0; height: 14px; }
+.kb-tm-clock.other.running { color: #1F9D55; }
+.kb-tm-clock.other.paused { color: #D97706; }
+.kb-tm-who { font-family: var(--font, inherit); font-weight: 800; font-size: 8px; letter-spacing: .02em; }
+.kb-tm-more { font-family: var(--font, inherit); font-size: 8px; opacity: .8; }
+/* task panel: other people's timers */
+.wp-timer-others { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px dashed var(--line); display: grid; gap: 6px; }
+.wp-timer-others li { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.wp-timer-mini { font: 700 12px/1 var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; padding: 3px 6px; border-radius: 5px; color: #fff; background: #1F9D55; }
+.wp-timer-others li.paused .wp-timer-mini { background: #D97706; }
