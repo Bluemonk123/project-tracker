@@ -218,7 +218,7 @@ function CardTimer({ w, onChanged }) {
   useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
   if (w.is_closed) return null;
   const active = running || paused;
-  const own = active ? t.user_id === user.id : (!w.assignee_id || w.assignee_id === user.id);
+  const own = !w.assignee_id || w.assignee_id === user.id; // only the current assignee has the buttons
   const controls = own && (w.can_log || w.can_edit);
   if (!active && !controls) return null;
   const act = async (e, action) => {

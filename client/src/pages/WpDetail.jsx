@@ -93,12 +93,18 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
     setBusy(false);
   };
   const active = running || paused;
+  // only the current assignee has the buttons (on an unassigned task anyone may start, and becomes the assignee)
   const canStart = !wp.assignee_id || wp.assignee_id === user.id;
-  const own = active ? t.user_id === user.id : canStart; // may this person press the buttons?
+  const own = canStart;
   const owner = t?.user_name && t.user_id !== user.id ? `${t.user_name} · ` : ''; // whose timer, when it is not yours
   const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
   const est = Number(wp.estimated_hours) || 0;
-  const spent = (Number(wp.spent_hours) || 0) + liveRun(t) / 3600; // logged hours + the stretch running now
+  // Spent = the current assignee's hours (+ the stretch running now); people who worked on it before are listed below
+  const by = wp.spent_by || [];
+  const mineH = wp.assignee_id ? (by.find(x => x.user_id === wp.assignee_id)?.hours || 0) : (Number(wp.spent_hours) || 0);
+  const past = wp.assignee_id ? by.filter(x => x.user_id !== wp.assignee_id && x.hours > 0) : [];
+  const spent = mineH + liveRun(t) / 3600;
+  const total = (Number(wp.spent_hours) || 0) + liveRun(t) / 3600;
   const pct = est ? Math.min(100, (spent / est) * 100) : 0;
   return (
     <section className={`wp-sec s-timer${running ? ' running' : paused ? ' paused' : ''}`}>
@@ -125,10 +131,19 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
           </div>}
         </div>
         <div className="wp-spent">
-          <span className="k">Spent</span>
+          <span className="k">Spent{wp.assignee_id && past.length > 0 && <span className="xs soft"> · {wp.assignee_name}</span>}</span>
           <span><b>{fmtHours(Math.round(spent * 100) / 100)}</b> <span className="xs soft">{est ? `of ${fmtHours(est)} estimated` : 'no estimate'}</span></span>
         </div>
         <div className="wp-spent-bar"><span className={est && spent > est ? 'over' : ''} style={{ width: `${pct}%` }} /></div>
+        {past.length > 0 && (
+          <div className="wp-spent-past">
+            <div className="xs soft">Earlier on this task</div>
+            {past.map(x => (
+              <div key={x.user_id} className="wp-spent-past-row"><Avatar id={x.user_id} name={x.user_name} size={18} /><span className="grow ellipsis">{x.user_name}</span><b>{fmtHours(x.hours)}</b></div>
+            ))}
+            <div className="wp-spent-past-row total"><span className="grow">Total on this task</span><b>{fmtHours(Math.round(total * 100) / 100)}</b></div>
+          </div>
+        )}
         <div className="xs muted wp-lock"><Icon name="lock" size={12} /> Filled by the timer only</div>
       </div>
     </section>

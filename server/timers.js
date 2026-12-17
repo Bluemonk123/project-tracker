@@ -79,6 +79,12 @@ export function stopTimersForTask(wpId) {
   for (const t of all("SELECT * FROM wp_timers WHERE wp_id = ? AND state IN ('running','paused')", wpId)) finishTimer(t, 'Work timer (task closed)', true);
 }
 
+// The task was reassigned: anyone else's running / paused timer on it is stopped and its hours recorded (only the
+// assignee works the task's timer; the new assignee starts their own).
+export function stopTimersOfOthers(wpId, keepUserId) {
+  for (const t of all("SELECT * FROM wp_timers WHERE wp_id = ? AND state IN ('running','paused') AND user_id IS NOT ?", wpId, keepUserId ?? null)) finishTimer(t, 'Work timer (task reassigned)');
+}
+
 // The task was reopened (moved out of Closed / Rejected): each timer the closing stopped goes back to Paused with its
 // hours kept, so the person can Resume where they left off. Hours already logged stay logged.
 export function reopenTimersForTask(wpId) {
@@ -90,17 +96,15 @@ export function reopenTimersForTask(wpId) {
 }
 
 // The signed-in person's timer on each of these tasks (running or paused), for the board cards.
-// The task's timer, the same for everyone who opens it: the viewer's own running / paused timer if they have one
-// (so they can always pause it), otherwise the assignee's running / paused timer, otherwise (detail only) the
-// assignee's last finished one. Only its owner can control it; everybody else sees it as it is.
-export function taskTimer(wp, viewerId, { withLast = true } = {}) {
-  const t = activeTimer(wp.id, viewerId) || (wp.assignee_id && activeTimer(wp.id, wp.assignee_id))
-    || (withLast && wp.assignee_id && lastTimer(wp.id, wp.assignee_id)) || (withLast && lastTimer(wp.id, viewerId)) || null;
-  return timerView(t);
+// The task's timer, the same for everyone who opens it: the current assignee's running / paused timer, else their
+// last finished one. Only the assignee controls it (on an unassigned task anyone may start it and becomes the assignee).
+export function taskTimer(wp) {
+  if (!wp.assignee_id) return null;
+  return timerView(activeTimer(wp.id, wp.assignee_id) || lastTimer(wp.id, wp.assignee_id) || null);
 }
 
-// Board cards: each task's running / paused timer (the viewer's own first, else the assignee's).
-export function cardTimers(rows, viewerId) {
+// Board cards: each task's running / paused timer: the current assignee's.
+export function cardTimers(rows) {
   const out = new Map();
   if (!rows.length) return out;
   const byWp = new Map();
@@ -111,7 +115,7 @@ export function cardTimers(rows, viewerId) {
   }
   for (const w of rows) {
     const list = byWp.get(w.id) || [];
-    const t = list.find(x => x.user_id === viewerId) || list.find(x => x.user_id === w.assignee_id);
+    const t = w.assignee_id && list.find(x => x.user_id === w.assignee_id);
     if (t) out.set(w.id, timerView(t));
   }
   return out;

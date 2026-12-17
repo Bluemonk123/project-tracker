@@ -1972,3 +1972,7 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .kbx-actions .kb-tm.idle { opacity: 1; }
 .kbx-sprint { padding-right: 28px; text-overflow: ellipsis; max-width: 100%; }
 @media (hover: none) { .kb-tm-btn { width: 22px; height: 22px; } .kb-tm-btn svg { width: 11px; height: 11px; } }
+/* Spent: hours by people who had the task before the current assignee */
+.wp-spent-past { margin-top: 10px; display: grid; gap: 6px; }
+.wp-spent-past-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.wp-spent-past-row.total { border-top: 1px dashed var(--line); padding-top: 6px; color: var(--ink-2); }

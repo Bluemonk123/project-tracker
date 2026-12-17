@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask, reopenTimersForTask, taskTimer, cardTimers } from '../timers.js';
+import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask, reopenTimersForTask, taskTimer, cardTimers, stopTimersOfOthers } from '../timers.js';
 import { get, all, run, tx } from '../db.js';
 import { need, can, fail, visibleProjectIds, parseList } from '../access.js';
 import { requireText, dateOrNull, intOrNull, numOrNull, notify, mentionedUserIds, todayISO } from '../util.js';
@@ -268,7 +268,7 @@ r.get('/board', (req, res) => {
     const assigned = new Map(all(`SELECT wp_id, MAX(created_at) AS at FROM journals WHERE wp_id IN (${ids}) AND changes LIKE '%"assignee_id"%' GROUP BY wp_id`).map(x => [x.wp_id, x.at]));
     for (const w of rows) w.assigned_at = w.assignee_id ? (assigned.get(w.id) || w.created_at) : null;
     // the signed-in person's work timer on each card (play / pause / stop on the board)
-    const timers = cardTimers(rows, req.user.id); // the task's timer, shown the same to everyone
+    const timers = cardTimers(rows); // the task's timer (the assignee's), shown the same to everyone
     for (const w of rows) w.timer = timers.get(w.id) || null;
   }
   // hours logged on each task within the board's date range
@@ -659,7 +659,10 @@ r.get('/work-packages/:id', (req, res) => {
   const sprint = wp.sprint_id ? get('SELECT * FROM sprints WHERE id = ?', wp.sprint_id) : null;
   res.json({
     ...wp, children, relations, journals, watchers, attachments, links, time, meetings, ancestors, stages, stage_hours, max_files: 5, ticket, sprint_state: sprintState(sprint),
-    timer: taskTimer(wp, req.user.id), // the task's timer, shown the same to everyone; only its owner controls it
+    timer: taskTimer(wp), // the assignee's timer, shown the same to everyone; only the assignee controls it
+    // Spent per person (current assignee and anyone who worked on it before), most hours first
+    spent_by: all(`SELECT te.user_id, u.name AS user_name, ROUND(SUM(te.hours), 2) AS hours FROM time_entries te JOIN users u ON u.id = te.user_id
+                   WHERE te.wp_id = ? GROUP BY te.user_id ORDER BY hours DESC`, wp.id),
     ...assignmentInfo(wp), carry_from: carryFrom(wp),
     can: {
       edit: canEditWp(req, wp), assign: can(req, 'wp.assign', wp.project_id) || can(req, 'wp.edit', wp.project_id),
@@ -742,6 +745,8 @@ export function updateWp(req, wp, body) {
       run(`UPDATE work_packages SET ${keys.map(k => `${k} = ?`).join(', ')}, updated_at = datetime('now') WHERE id = ?`, ...keys.map(k => set[k]), wp.id);
       if (set.module) rememberModule(projectId, set.module);
     }
+    // reassigned: the previous person's timer stops and their hours are recorded; the new assignee starts their own
+    if (changes.assignee_id) stopTimersOfOthers(wp.id, changes.assignee_id[1]);
     // closed on: set when the task reaches a closed status, cleared when it is reopened
     if (changes.status_id) {
       const nowClosed = !!get('SELECT is_closed FROM statuses WHERE id = ?', changes.status_id[1])?.is_closed;

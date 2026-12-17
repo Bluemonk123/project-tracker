@@ -1551,6 +1551,25 @@ test('work timer: only the assignee starts it; on an unassigned task anyone can,
   assert.equal((await admin.post(`/work-packages/${open.id}/timer`, { action: 'start' })).status, 403, 'now only the new assignee');
 });
 
+test('work timer: reassigning stops the previous person\'s timer, the timer follows the new assignee, Spent is split by person', async () => {
+  const { run } = await import('../db.js');
+  const p = (await admin.post('/projects', { name: 'Reassign timer', identifier: 'RTIM' })).data;
+  await admin.post(`/projects/${p.identifier}/members`, { user_id: ids.dev, role_id: 3 });
+  const me = (await admin.get('/auth/me')).data.user;
+  const w = (await admin.post('/work-packages', { project_id: p.id, subject: 'passed on', assignee_id: ids.dev })).data;
+  await dev.post(`/work-packages/${w.id}/timer`, { action: 'start' });
+  run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date(Date.now() - 1800 * 1000).toISOString(), w.id);
+  // reassigned to admin: dev's timer stops and dev's half hour is recorded
+  await admin.patch(`/work-packages/${w.id}`, { assignee_id: me.id });
+  let d = (await admin.get(`/work-packages/${w.id}`)).data;
+  assert.equal(d.timer, null, 'the timer now follows the new assignee (who has not started one)');
+  assert.deepEqual(d.spent_by.map(x => [x.user_id, x.hours]), [[ids.dev, 0.5]]);
+  assert.equal((await dev.post(`/work-packages/${w.id}/timer`, { action: 'start' })).status, 403, 'the previous assignee cannot start it any more');
+  await admin.post(`/work-packages/${w.id}/timer`, { action: 'start' });
+  d = (await dev.get(`/work-packages/${w.id}`)).data;
+  assert.equal(d.timer.user_id, me.id); assert.equal(d.timer.state, 'running', 'everyone sees the new assignee\'s timer');
+});
+
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
   assert.equal((await dev.get('/timelines')).status, 403, 'off by default');
   const p = (await admin.post('/projects', { name: 'Timeline P', identifier: 'TLP' })).data;
