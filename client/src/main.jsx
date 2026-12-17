@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { setupInstall } from './lib/install.js';
+import { setupInstall, resetApp } from './lib/install.js';
 import { BrowserRouter, Routes, Route, Navigate, useOutletContext, useParams } from 'react-router-dom';
 import '@fontsource-variable/instrument-sans';
 import './styles.css';
@@ -59,10 +59,30 @@ function WikiRoute() {
   return <Wiki project={project} pageId={pageId} />;
 }
 
+// Start-up screen: a spinner; if it takes more than 12 s (slow or stuck connection), offer Try again and
+// Reset app (clears the installed app's saved copy) so nobody is left on an endless loading screen.
+function BootScreen({ error }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 12000); return () => clearTimeout(t); }, []);
+  return (
+    <div className="boot">
+      {!error && <span className="spinner" aria-label="Loading" />}
+      {error && <div className="boot-msg"><b>Cannot reach the server</b><span>{error}</span></div>}
+      {!error && slow && <div className="boot-msg"><b>This is taking longer than usual</b><span>Check the connection, then try again.</span></div>}
+      {(error || slow) && (
+        <div className="boot-actions">
+          <button type="button" className="btn primary" onClick={() => location.reload()}>Try again</button>
+          <button type="button" className="btn ghost" onClick={resetApp} title="Clears the app's saved copy and loads it fresh">Reset app</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Root() {
   const { loading, me, meta, needsSetup, error } = useApp();
-  if (loading || (me && !meta)) return <Loading />;
-  if (error) return <div className="content"><div className="error-box">Cannot reach the server: {error}. Make sure the Project Tracker window is still running.</div></div>;
+  if (loading || (me && !meta)) return <BootScreen />;
+  if (error) return <BootScreen error={error} />;
   if (needsSetup) return <Setup />;
   if (!me) return <Login />;
   if (me.user?.must_change_password) return <FirstPassword />;

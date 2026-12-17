@@ -13,7 +13,15 @@ async function request(method, url, body, { raw = false, retried = false } = {})
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  const res = await fetch('/api' + url, opts);
+  // reads give up after 25 s so a stuck connection shows an error (with Try again) instead of loading forever
+  let timer = null;
+  if (method === 'GET' && !raw) { const ac = new AbortController(); opts.signal = ac.signal; timer = setTimeout(() => ac.abort(), 25000); }
+  let res;
+  try { res = await fetch('/api' + url, opts); }
+  catch (e) {
+    const err = new Error(e?.name === 'AbortError' ? 'The server did not answer in time. Check the connection and try again.' : 'Cannot reach the server. Check the connection and try again.');
+    err.status = 0; throw err;
+  } finally { if (timer) clearTimeout(timer); }
   if (raw) return res;
   let data = null;
   const ct = res.headers.get('content-type') || '';

@@ -1985,3 +1985,8 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .bulkbar .bulk-sprint { flex: 1 1 auto; min-width: 180px; }
 .bulkbar .btn { white-space: nowrap; }
 @media (max-width: 640px) { .bulkbar { flex-wrap: wrap; } }
+/* start-up screen */
+.boot { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+.boot-msg { display: flex; flex-direction: column; gap: 4px; max-width: 360px; font-size: var(--fs-sm); color: var(--ink-2); }
+.boot-msg b { font-size: 16px; color: var(--ink); }
+.boot-actions { display: flex; gap: 8px; }

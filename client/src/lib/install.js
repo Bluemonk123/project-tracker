@@ -25,3 +25,13 @@ export function setupInstall() {
     window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); });
   }
 }
+
+// Clean start for a stuck app: forget the offline copy and the service worker, then load fresh from the server.
+export async function resetApp() {
+  try {
+    const regs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+    for (const r of regs) { r.active?.postMessage('reset'); await r.unregister(); }
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch { /* nothing more to clear */ }
+  location.replace('/?fresh=' + Date.now());
+}
