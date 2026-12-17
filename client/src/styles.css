@@ -1877,8 +1877,8 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .wp-v-dated small { font-size: 11px; color: var(--ink-3); white-space: nowrap; padding-left: 8px; }
 
 /* Sprint Board card: work timer (play / pause / stop) beside the project name */
-.kb-tm { display: inline-flex; align-items: center; gap: 2px; flex: none; margin: -2px 0; }
-.kb-tm-clock { font: 700 9px/1 var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; padding: 2px 3px; border-radius: 3px; }
+.kb-tm { display: inline-flex; align-items: center; gap: 1px; flex: none; margin: -2px 0; }
+.kb-tm-clock { display: inline-flex; align-items: center; height: 14px; padding: 1px 3px 0; font: 700 9px/1 var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; border-radius: 3px; margin-right: 1px; }
 .kb-tm.running .kb-tm-clock { color: #fff; background: #1F9D55; }
 .kb-tm.paused .kb-tm-clock { color: #fff; background: #D97706; }
 /* coloured buttons: green Play / Resume, amber Pause, red Stop */

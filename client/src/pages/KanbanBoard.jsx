@@ -233,7 +233,7 @@ function CardTimer({ w, onChanged }) {
       {running
         ? <button type="button" className="kb-tm-btn pause" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause the timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={14} /></button>
         : <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume the timer' : 'Start the timer'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={14} /></button>}
-      {(running || paused) && <button type="button" className="kb-tm-btn stop" disabled={busy} onClick={(e) => act(e, 'stop')} title="Stop and record the hours" aria-label={`Stop timer on ${w.key}`}><Icon name="stop" size={14} /></button>}
+      {/* Stop lives in the task panel; moving the card to Closed / Rejected also stops the timer */}
     </span>
   );
 }
