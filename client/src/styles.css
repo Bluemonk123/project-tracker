@@ -1883,8 +1883,8 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .kb-tm.paused .kb-tm-clock { color: #fff; background: #D97706; }
 /* coloured buttons: green Play / Resume, amber Pause, red Stop */
 .kb-tm-btn { --c: #1F9D55; display: inline-grid; place-items: center; width: 14px; height: 14px; padding: 0; border-radius: 3px; cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 12%, var(--surface)); color: var(--c); transition: background .12s, color .12s; }
-.kb-tm-btn svg { width: 8px; height: 8px; stroke-width: 3; }
+  border: 0; background: transparent; color: var(--c); transition: background .12s, color .12s; }
+.kb-tm-btn svg { width: 10px; height: 10px; stroke-width: 3; }
 .kb-tm-btn.play svg { fill: currentColor; }
 .kb-tm-btn.pause { --c: #D97706; }
 .kb-tm-btn.stop { --c: #DC2626; }
