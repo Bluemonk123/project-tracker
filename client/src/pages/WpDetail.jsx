@@ -70,6 +70,8 @@ const FIELD_LABELS = {
 // Closing the task stops it too.
 const hms = (secs) => { const s = Math.max(0, Math.floor(secs)); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const stamp = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+// The task's work timer, shown the same to everyone who opens the task (running / paused / last finished / not
+// started). Only its owner controls it: the assignee, or anyone on an unassigned task (starting assigns it to them).
 function WorkTimer({ wp, onChanged, canUse = true }) {
   const { toast, user } = useApp();
   const [t, setT] = useState(wp.timer);
@@ -78,10 +80,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
   useEffect(() => { setT(wp.timer); }, [wp.timer]);
   const running = t?.state === 'running';
   const paused = t?.state === 'paused';
-  const others = wp.other_timers || []; // other people's running / paused timers on this task (read only)
-  const anyLive = running || others.some(o => o.state === 'running');
-  useEffect(() => { if (!anyLive) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [anyLive]);
-  const secs = liveSeconds(t);
+  useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
   const act = async (action) => {
     setBusy(true);
     try {
@@ -94,13 +93,12 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
     setBusy(false);
   };
   const active = running || paused;
-  const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
-  // only the assignee starts / resumes the timer; on an unassigned task anyone can, and becomes the assignee
   const canStart = !wp.assignee_id || wp.assignee_id === user.id;
-  const showMain = main[0] === 'pause' || canStart;
+  const own = active ? t.user_id === user.id : canStart; // may this person press the buttons?
+  const owner = t?.user_name && t.user_id !== user.id ? `${t.user_name} · ` : ''; // whose timer, when it is not yours
+  const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
   const est = Number(wp.estimated_hours) || 0;
-  // Spent: hours already logged, plus the stretch running now
-  const spent = (Number(wp.spent_hours) || 0) + (liveRun(t) + others.reduce((n, o) => n + liveRun(o), 0)) / 3600; // logged hours + every stretch running now
+  const spent = (Number(wp.spent_hours) || 0) + liveRun(t) / 3600; // logged hours + the stretch running now
   const pct = est ? Math.min(100, (spent / est) * 100) : 0;
   return (
     <section className={`wp-sec s-timer${running ? ' running' : paused ? ' paused' : ''}`}>
@@ -109,35 +107,23 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
         <div className="wp-timer">
           <div className="wp-timer-info">
             {active ? <>
-              <span className="wp-timer-clock" aria-live="off">{hms(secs)}</span>
-              <span className="xs soft">Started {stamp(t.started_at)}</span>
+              <span className="wp-timer-clock" aria-live="off">{hms(liveSeconds(t))}</span>
+              <span className="xs soft">{owner}Started {stamp(t.started_at)}</span>
             </> : t?.state === 'stopped' ? <>
               <span className="wp-timer-clock done">{hms(t.seconds)}</span>
-              <span className="xs soft" title="Your last timer on this task">Last: {stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
+              <span className="xs soft" title="The last timer on this task">{owner}Last: {stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
             </> : <>
               <span className="wp-timer-clock idle">00:00:00</span>
               <span className="xs soft">{canStart ? (wp.assignee_id ? 'Start the timer when you begin work' : 'Starting the timer assigns this task to you') : `Only ${wp.assignee_name || 'the assignee'} can start the timer`}</span>
             </>}
           </div>
-          {canUse && <div className="wp-timer-btns">
-            {!(wp.is_closed && !active) && showMain && (
+          {canUse && own && <div className="wp-timer-btns">
+            {!(wp.is_closed && !active) && (
               <button type="button" className={`btn sm ${main[0] === 'pause' ? '' : 'primary'}`} disabled={busy} onClick={() => act(main[0])}><Icon name={main[2]} size={14} />{main[1]}</button>
             )}
             {active && <button type="button" className="btn sm icon danger-ghost" disabled={busy} onClick={() => act('stop')} title="Stop and record the hours" aria-label="Stop timer"><Icon name="stop" size={14} /></button>}
           </div>}
         </div>
-        {others.length > 0 && (
-          <ul className="wp-timer-others" aria-label="Other people's timers on this task">
-            {others.map(o => (
-              <li key={o.id} className={o.state}>
-                <Avatar id={o.user_id} name={o.user_name} size={20} />
-                <span className="grow ellipsis">{o.user_name}</span>
-                <span className="xs soft">{o.state === 'running' ? 'Running' : 'Paused'}</span>
-                <b className="wp-timer-mini">{hms(liveSeconds(o))}</b>
-              </li>
-            ))}
-          </ul>
-        )}
         <div className="wp-spent">
           <span className="k">Spent</span>
           <span><b>{fmtHours(Math.round(spent * 100) / 100)}</b> <span className="xs soft">{est ? `of ${fmtHours(est)} estimated` : 'no estimate'}</span></span>

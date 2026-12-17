@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask, reopenTimersForTask, myTimers, otherTimers } from '../timers.js';
+import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask, reopenTimersForTask, taskTimer, cardTimers } from '../timers.js';
 import { get, all, run, tx } from '../db.js';
 import { need, can, fail, visibleProjectIds, parseList } from '../access.js';
 import { requireText, dateOrNull, intOrNull, numOrNull, notify, mentionedUserIds, todayISO } from '../util.js';
@@ -268,9 +268,8 @@ r.get('/board', (req, res) => {
     const assigned = new Map(all(`SELECT wp_id, MAX(created_at) AS at FROM journals WHERE wp_id IN (${ids}) AND changes LIKE '%"assignee_id"%' GROUP BY wp_id`).map(x => [x.wp_id, x.at]));
     for (const w of rows) w.assigned_at = w.assignee_id ? (assigned.get(w.id) || w.created_at) : null;
     // the signed-in person's work timer on each card (play / pause / stop on the board)
-    const mine = myTimers(rows.map(w => w.id), req.user.id);
-    const others = otherTimers(rows.map(w => w.id), req.user.id);
-    for (const w of rows) { w.my_timer = mine.get(w.id) || null; w.other_timers = others.get(w.id) || []; }
+    const timers = cardTimers(rows, req.user.id); // the task's timer, shown the same to everyone
+    for (const w of rows) w.timer = timers.get(w.id) || null;
   }
   // hours logged on each task within the board's date range
   if (rows.length && q.from && q.to) {
@@ -660,8 +659,7 @@ r.get('/work-packages/:id', (req, res) => {
   const sprint = wp.sprint_id ? get('SELECT * FROM sprints WHERE id = ?', wp.sprint_id) : null;
   res.json({
     ...wp, children, relations, journals, watchers, attachments, links, time, meetings, ancestors, stages, stage_hours, max_files: 5, ticket, sprint_state: sprintState(sprint),
-    timer: timerView(activeTimer(wp.id, req.user.id) || lastTimer(wp.id, req.user.id)),
-    other_timers: otherTimers([wp.id], req.user.id).get(wp.id) || [], // who else has a timer running / paused here
+    timer: taskTimer(wp, req.user.id), // the task's timer, shown the same to everyone; only its owner controls it
     ...assignmentInfo(wp), carry_from: carryFrom(wp),
     can: {
       edit: canEditWp(req, wp), assign: can(req, 'wp.assign', wp.project_id) || can(req, 'wp.edit', wp.project_id),

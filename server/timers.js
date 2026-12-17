@@ -19,7 +19,7 @@ export const lastTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE wp
 // seconds = finished stretches; run_seconds = the running stretch so far, worked out on the server's clock, so the
 // page counts on from there with its own timer and never reads a person's computer clock (which may be off).
 export const runSeconds = (t, at = Date.now()) => (t.state === 'running' && t.run_started_at ? Math.max(0, Math.round((at - Date.parse(t.run_started_at)) / 1000)) : 0);
-export const timerView = (t) => (t ? { id: t.id, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: t.seconds, run_seconds: runSeconds(t), run_started_at: t.state === 'running' ? t.run_started_at : null } : null);
+export const timerView = (t) => (t ? { id: t.id, user_id: t.user_id, user_name: t.user_name ?? get('SELECT name FROM users WHERE id = ?', t.user_id)?.name ?? null, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: t.seconds, run_seconds: runSeconds(t), run_started_at: t.state === 'running' ? t.run_started_at : null } : null);
 
 // Log one running stretch (run_started_at → now) as time spent, split at midnight so each day gets its own hours.
 function logStretch(t, comment = 'Work timer') {
@@ -90,21 +90,29 @@ export function reopenTimersForTask(wpId) {
 }
 
 // The signed-in person's timer on each of these tasks (running or paused), for the board cards.
-// Everyone else's running / paused timers on each of these tasks, with their names, so anyone can see who is
-// working on a task right now (read only: each person controls only their own timer).
-export function otherTimers(wpIds, userId) {
-  const out = new Map();
-  if (!wpIds.length) return out;
-  for (const t of all(`SELECT t.*, u.name AS user_name FROM wp_timers t JOIN users u ON u.id = t.user_id
-                       WHERE t.user_id <> ? AND t.state IN ('running','paused') AND t.wp_id IN (${wpIds.map(() => '?').join(',')})
-                       ORDER BY t.state = 'running' DESC, t.id`, userId, ...wpIds)) {
-    if (!out.has(t.wp_id)) out.set(t.wp_id, []);
-    out.get(t.wp_id).push({ ...timerView(t), user_id: t.user_id, user_name: t.user_name });
-  }
-  return out;
+// The task's timer, the same for everyone who opens it: the viewer's own running / paused timer if they have one
+// (so they can always pause it), otherwise the assignee's running / paused timer, otherwise (detail only) the
+// assignee's last finished one. Only its owner can control it; everybody else sees it as it is.
+export function taskTimer(wp, viewerId, { withLast = true } = {}) {
+  const t = activeTimer(wp.id, viewerId) || (wp.assignee_id && activeTimer(wp.id, wp.assignee_id))
+    || (withLast && wp.assignee_id && lastTimer(wp.id, wp.assignee_id)) || (withLast && lastTimer(wp.id, viewerId)) || null;
+  return timerView(t);
 }
 
-export function myTimers(wpIds, userId) {
-  if (!wpIds.length) return new Map();
-  return new Map(all(`SELECT * FROM wp_timers WHERE user_id = ? AND state IN ('running','paused') AND wp_id IN (${wpIds.map(() => '?').join(',')}) ORDER BY id`, userId, ...wpIds).map(t => [t.wp_id, timerView(t)]));
+// Board cards: each task's running / paused timer (the viewer's own first, else the assignee's).
+export function cardTimers(rows, viewerId) {
+  const out = new Map();
+  if (!rows.length) return out;
+  const byWp = new Map();
+  for (const t of all(`SELECT t.*, u.name AS user_name FROM wp_timers t JOIN users u ON u.id = t.user_id
+                       WHERE t.state IN ('running','paused') AND t.wp_id IN (${rows.map(() => '?').join(',')}) ORDER BY t.id`, ...rows.map(w => w.id))) {
+    if (!byWp.has(t.wp_id)) byWp.set(t.wp_id, []);
+    byWp.get(t.wp_id).push(t);
+  }
+  for (const w of rows) {
+    const list = byWp.get(w.id) || [];
+    const t = list.find(x => x.user_id === viewerId) || list.find(x => x.user_id === w.assignee_id);
+    if (t) out.set(w.id, timerView(t));
+  }
+  return out;
 }

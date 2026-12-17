@@ -1472,8 +1472,8 @@ test('work timer: closing stops it, reopening puts it back on Paused with its ho
   run("UPDATE wp_timers SET run_started_at = ? WHERE wp_id = ? AND state = 'running'", new Date(Date.now() - 3600 * 1000).toISOString(), a.id);
   const d = new Date(); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   let board = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}`)).data;
-  assert.equal(board.rows.find(w => w.id === a.id).my_timer.state, 'running', 'card shows my running timer');
-  assert.equal(board.rows.find(w => w.id === b.id).my_timer, null);
+  assert.equal(board.rows.find(w => w.id === a.id).timer.state, 'running', 'card shows the running timer');
+  assert.equal(board.rows.find(w => w.id === b.id).timer, null);
   await admin.patch(`/work-packages/${a.id}`, { status_id: closed });
   let wp = (await admin.get(`/work-packages/${a.id}`)).data;
   assert.equal(wp.timer.state, 'stopped'); assert.equal(wp.spent_hours, 1); assert.ok(wp.closed_on);
@@ -1516,19 +1516,23 @@ test('work timer: one person can run timers on several tasks at once', async () 
   assert.equal((await admin.get(`/work-packages/${b.id}`)).data.timer.state, 'running', 'resuming one leaves the other running');
 });
 
-test('work timer: everyone sees other people\'s live timers on a task (board card and task detail)', async () => {
+test('work timer: the task\'s timer is shown the same to everyone (board card and task detail)', async () => {
   const p = (await admin.post('/projects', { name: 'Seen timers', identifier: 'SEEN' })).data;
   await admin.post(`/projects/${p.identifier}/members`, { user_id: ids.dev, role_id: 3 });
   const w = (await admin.post('/work-packages', { project_id: p.id, subject: 'watched', assignee_id: ids.dev })).data;
   await dev.post(`/work-packages/${w.id}/timer`, { action: 'start' });
+  // the task's timer is shown the same to everyone: admin sees the assignee's running timer as the task's timer
   const d = (await admin.get(`/work-packages/${w.id}`)).data;
-  assert.equal(d.other_timers.length, 1); assert.equal(d.other_timers[0].user_id, ids.dev); assert.equal(d.other_timers[0].state, 'running');
-  assert.ok(d.other_timers[0].user_name);
+  assert.equal(d.timer.state, 'running'); assert.equal(d.timer.user_id, ids.dev); assert.ok(d.timer.user_name);
   const iso = new Date().toLocaleDateString('en-CA');
   const card = (await admin.get(`/board?project_id=${p.id}&from=${iso}&to=${iso}`)).data.rows.find(x => x.id === w.id);
-  assert.equal(card.other_timers[0].user_id, ids.dev);
-  assert.equal(card.my_timer, null, 'my own timer stays separate');
-  assert.equal((await dev.get(`/work-packages/${w.id}`)).data.other_timers.length, 0, 'own timer is not listed as someone else\'s');
+  assert.equal(card.timer.user_id, ids.dev); assert.equal(card.timer.state, 'running');
+  assert.equal((await dev.get(`/work-packages/${w.id}`)).data.timer.user_id, ids.dev, 'the assignee sees the same timer');
+  // after it is paused it still shows (paused) for everyone; stopped, it shows as the last timer
+  await dev.post(`/work-packages/${w.id}/timer`, { action: 'pause' });
+  assert.equal((await admin.get(`/work-packages/${w.id}`)).data.timer.state, 'paused');
+  await dev.post(`/work-packages/${w.id}/timer`, { action: 'stop' });
+  assert.equal((await admin.get(`/work-packages/${w.id}`)).data.timer.state, 'stopped');
 });
 
 test('work timer: only the assignee starts it; on an unassigned task anyone can, and becomes the assignee', async () => {

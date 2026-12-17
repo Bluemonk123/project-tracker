@@ -205,26 +205,22 @@ function StageModal({ col, items, columns, onMove, onClose, sprints = [], onSpri
 }
 
 const hmsShort = (secs) => `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`; // h:mm:ss
-const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
-// The work timers on a board card: the signed-in person's own (Play / Pause) and, read only, anyone else's running or
-// paused timer on the task, so everybody can see who is working on it right now.
+// The task's work timer on a board card, shown the same to everyone (running / paused time). Only its owner gets
+// Play / Pause: the assignee, or anyone on an unassigned task (starting it assigns the task to them).
 function CardTimer({ w, onChanged }) {
   const { toast, user } = useApp();
-  const [t, setT] = useState(w.my_timer);
+  const [t, setT] = useState(w.timer);
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
-  useEffect(() => { setT(w.my_timer); }, [w.my_timer]);
-  const others = w.other_timers || [];
+  useEffect(() => { setT(w.timer); }, [w.timer]);
   const running = t?.state === 'running', paused = t?.state === 'paused';
-  const anyLive = running || others.some(o => o.state === 'running');
-  useEffect(() => { if (!anyLive) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [anyLive]);
+  useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
   if (w.is_closed) return null;
-  // only the assignee runs the timer; anyone may start it on an unassigned task (and becomes its assignee).
-  // A timer you already have can always be paused.
-  const mine = (w.can_log || w.can_edit) && (running || paused || !w.assignee_id || w.assignee_id === user.id);
-  const canStart = !w.assignee_id || w.assignee_id === user.id;
-  if (!mine && !others.length) return null;
+  const active = running || paused;
+  const own = active ? t.user_id === user.id : (!w.assignee_id || w.assignee_id === user.id);
+  const controls = own && (w.can_log || w.can_edit);
+  if (!active && !controls) return null;
   const act = async (e, action) => {
     e.stopPropagation(); e.preventDefault();
     setBusy(true);
@@ -237,19 +233,13 @@ function CardTimer({ w, onChanged }) {
     setBusy(false);
   };
   const stopEv = { onClick: (e) => e.stopPropagation(), onMouseDown: (e) => e.stopPropagation(), onKeyDown: (e) => e.stopPropagation(), draggable: false, onDragStart: (e) => { e.preventDefault(); e.stopPropagation(); } };
-  const first = others[0];
+  const whose = active && !own ? `${t.user_name || 'Assignee'}'s timer` : 'Timer';
   return (
     <span className={`kb-tm${running ? ' running' : paused ? ' paused' : ' idle'}`} {...stopEv}>
-      {first && (
-        <span className={`kb-tm-clock other ${first.state}`}
-          title={others.map(o => `${o.user_name}: ${o.state === 'running' ? 'running' : 'paused'} ${hmsShort(liveSeconds(o))}`).join('\n')}>
-          <span className="kb-tm-who">{initials(first.user_name)}</span>{hmsShort(liveSeconds(first))}{others.length > 1 && <span className="kb-tm-more">+{others.length - 1}</span>}
-        </span>
-      )}
-      {(running || paused) && <span className="kb-tm-clock" title={running ? 'Your timer is running' : 'Your timer is paused'}>{hmsShort(liveSeconds(t))}</span>}
-      {mine && (running
-        ? <button type="button" className="kb-tm-btn pause" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause your timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={14} /></button>
-        : canStart && <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume your timer' : w.assignee_id ? 'Start your timer' : 'Start the timer (assigns this task to you)'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={14} /></button>)}
+      {active && <span className="kb-tm-clock" title={`${whose} ${running ? 'running' : 'paused'}`}>{hmsShort(liveSeconds(t))}</span>}
+      {controls && (running
+        ? <button type="button" className="kb-tm-btn pause" disabled={busy} onClick={(e) => act(e, 'pause')} title="Pause the timer" aria-label={`Pause timer on ${w.key}`}><Icon name="pause" size={14} /></button>
+        : <button type="button" className="kb-tm-btn play" disabled={busy} onClick={(e) => act(e, paused ? 'resume' : 'start')} title={paused ? 'Resume the timer' : w.assignee_id ? 'Start the timer' : 'Start the timer (assigns this task to you)'} aria-label={`${paused ? 'Resume' : 'Start'} timer on ${w.key}`}><Icon name="play" size={14} /></button>)}
       {/* Stop lives in the task panel; moving the card to Closed / Rejected also stops the timer */}
     </span>
   );
