@@ -15,6 +15,7 @@ import ConvertTicketModal from './tickets/ConvertTicketModal.jsx';
 import { LOCATIONS } from './WpDetail.jsx';
 import { sprintWhen, SprintPicker, SprintSchedule, EndModal, useVersions, ProjectMultiSelect, MultiSelect, splitList, idList } from './SprintPlanning.jsx';
 import { addDays, diffDays, fmtDate, startOfWeek, today, parseDate } from '../lib/format.js';
+import { liveSeconds } from '../lib/live.js';
 
 const h = (n) => `${Math.round((n || 0) * 100) / 100} h`;
 
@@ -213,8 +214,8 @@ function CardTimer({ w, onChanged }) {
   const running = t?.state === 'running', paused = t?.state === 'paused';
   useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
   if (w.is_closed || !(w.can_log || w.can_edit)) return null;
-  const secs = t ? t.seconds + (running && t.run_started_at ? (Date.now() - Date.parse(t.run_started_at)) / 1000 : 0) : 0;
-  const clock = `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}`;
+  const secs = liveSeconds(t);
+  const clock = `${Math.floor(secs / 3600)}:${String(Math.floor((secs % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(secs % 60)).padStart(2, '0')}`; // h:mm:ss, ticking every second
   const act = async (e, action) => {
     e.stopPropagation(); e.preventDefault();
     setBusy(true);

@@ -13,6 +13,7 @@ import { LogTimeModal } from './Time.jsx';
 import { fmtDate, fmtDateTime, fmtHours, fmtSize, timeAgo } from '../lib/format.js';
 import { SourceTag, FullEmailButton } from './tickets/common.jsx';
 import ModuleInput from './ModuleInput.jsx';
+import { liveSeconds, liveRun } from '../lib/live.js';
 
 // Problem / Solution: Markdown text with its own Edit button
 function TextSection({ title, value, canEdit, busy, onSave, empty, className = '' }) {
@@ -78,7 +79,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
   const running = t?.state === 'running';
   const paused = t?.state === 'paused';
   useEffect(() => { if (!running) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [running]);
-  const secs = t ? t.seconds + (running && t.run_started_at ? (Date.now() - Date.parse(t.run_started_at)) / 1000 : 0) : 0;
+  const secs = liveSeconds(t);
   const act = async (action) => {
     setBusy(true);
     try {
@@ -93,7 +94,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
   const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
   const est = Number(wp.estimated_hours) || 0;
   // Spent: hours already logged, plus the stretch running now
-  const spent = (Number(wp.spent_hours) || 0) + (running && t?.run_started_at ? (Date.now() - Date.parse(t.run_started_at)) / 3600000 : 0);
+  const spent = (Number(wp.spent_hours) || 0) + liveRun(t) / 3600; // logged hours + the stretch running now
   const pct = est ? Math.min(100, (spent / est) * 100) : 0;
   return (
     <section className={`wp-sec s-timer${running ? ' running' : paused ? ' paused' : ''}`}>

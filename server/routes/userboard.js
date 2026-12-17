@@ -9,7 +9,7 @@ import { get, all, run } from '../db.js';
 import { can, fail, visibleProjectIds, parseList } from '../access.js';
 import { todayISO, numOrNull } from '../util.js';
 import { calendar, isWorkingDay, holidaySet } from '../calendar.js';
-import { elapsed } from '../timers.js';
+import { elapsed, runSeconds } from '../timers.js';
 import { leaveMap, leaveDays } from '../leaves.js';
 
 const r = Router();
@@ -152,7 +152,7 @@ r.get('/user-board', (req, res) => {
     WHERE t.project_id IN (${ph}) AND date(t.started_at, 'localtime') <= date(?, '+1 day') AND date(COALESCE(t.stopped_at, 'now'), 'localtime') >= date(?, '-1 day')${sprintSql}
     ORDER BY t.started_at DESC LIMIT 2000`, ...ids, to, from)
     .filter(t => { const d = localDay(t.started_at); return d >= from && d <= to; })
-    .map(t => ({ kind: 'timer', ...t, hours: t.state === 'stopped' ? t.hours : Math.round((elapsed(t) / 3600) * 100) / 100, start: t.started_at, stop: t.stopped_at }));
+    .map(t => ({ kind: 'timer', ...t, run_seconds: runSeconds(t), hours: t.state === 'stopped' ? t.hours : Math.round((elapsed(t) / 3600) * 100) / 100, start: t.started_at, stop: t.stopped_at }));
   const manual = all(`SELECT te.id, te.user_id, u.name AS user_name, COALESCE(u.daily_hours, ${Number(hoursPerDay)}) AS capacity, te.spent_on, te.hours, ${taskCols}
     FROM time_entries te JOIN work_packages wp ON wp.id = te.wp_id JOIN projects p ON p.id = wp.project_id JOIN statuses s ON s.id = wp.status_id
     JOIN users u ON u.id = te.user_id LEFT JOIN users a ON a.id = wp.assignee_id

@@ -11,6 +11,7 @@ import { Loading, ErrorBox, Empty, Person, StatusPill, Modal } from '../componen
 import Icon from '../components/Icon.jsx';
 import { useOpenTask } from '../components/TaskPanel.jsx';
 import { fmtDate } from '../lib/format.js';
+import { liveSeconds } from '../lib/live.js';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const shift = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
@@ -31,7 +32,7 @@ function SessionBar({ s }) {
   const live = s.kind === 'timer' && s.state === 'running';
   const [, tick] = useState(0);
   useEffect(() => { if (!live) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [live]);
-  const secs = s.kind === 'timer' && s.state !== 'stopped' ? s.seconds + (live && s.run_started_at ? (Date.now() - Date.parse(s.run_started_at)) / 1000 : 0) : s.hours * 3600;
+  const secs = s.kind === 'timer' && s.state !== 'stopped' ? liveSeconds(s) : s.hours * 3600;
   const hours = secs / 3600;
   const pct = s.capacity ? Math.min(100, (hours / s.capacity) * 100) : 0;
   const clock = `${Math.floor(secs / 3600)}h ${String(Math.floor(secs / 60) % 60).padStart(2, '0')}m`;

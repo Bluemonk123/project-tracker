@@ -16,7 +16,10 @@ export const activeTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE 
 // the last finished timer, shown when no timer is running (its start / stop dates and hours)
 export const lastTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE wp_id = ? AND user_id = ? AND state = 'stopped' ORDER BY id DESC LIMIT 1", wpId, userId);
 
-export const timerView = (t) => (t ? { id: t.id, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: elapsed(t), run_started_at: t.state === 'running' ? t.run_started_at : null } : null);
+// seconds = finished stretches; run_seconds = the running stretch so far, worked out on the server's clock, so the
+// page counts on from there with its own timer and never reads a person's computer clock (which may be off).
+export const runSeconds = (t, at = Date.now()) => (t.state === 'running' && t.run_started_at ? Math.max(0, Math.round((at - Date.parse(t.run_started_at)) / 1000)) : 0);
+export const timerView = (t) => (t ? { id: t.id, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: t.seconds, run_seconds: runSeconds(t), run_started_at: t.state === 'running' ? t.run_started_at : null } : null);
 
 // Log one running stretch (run_started_at → now) as time spent, split at midnight so each day gets its own hours.
 function logStretch(t, comment = 'Work timer') {
