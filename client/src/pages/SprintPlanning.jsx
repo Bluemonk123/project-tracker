@@ -334,7 +334,9 @@ export default function SprintPlanning() {
 
   // the selected tasks' project, when they are all in one (sprints of that project are offered)
   const selProjects = [...new Set(rows.filter(r => selected.includes(r.id)).map(r => r.project_id))];
-  const addable = sprints.filter(s => s.can_add && selProjects.every(pid => s.project_ids.includes(pid)));
+  // every running / upcoming sprint you can add to; a task's project joins the sprint when the task goes in
+  // (a sprint tied to a version takes only that version's project)
+  const addable = sprints.filter(s => s.can_add && (!s.version_id || selProjects.every(pid => s.project_ids.includes(pid))));
 
   const move = async (ids, sprint) => {
     if (!ids.length) return;

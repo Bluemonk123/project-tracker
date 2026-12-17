@@ -1578,6 +1578,20 @@ test('work timer: reassigning stops the previous person\'s timer, the timer foll
   assert.ok(ub.users.find(u => u.id === me.id).hours > 0, 'the new assignee\'s running time counts for them');
 });
 
+test('sprints: selected tasks can go into any running sprint; their project joins it', async () => {
+  const a = (await admin.post('/projects', { name: 'Sprint owner', identifier: 'SPOWN' })).data;
+  const b = (await admin.post('/projects', { name: 'Joins later', identifier: 'SPJOIN' })).data;
+  const today = new Date().toLocaleDateString('en-CA');
+  const sp = (await admin.post('/sprints', { name: 'Shared run', start_date: today, end_date: today, project_ids: [a.id] })).data;
+  const w1 = (await admin.post('/work-packages', { project_id: b.id, subject: 'from another project' })).data;
+  const w2 = (await admin.post('/work-packages', { project_id: b.id, subject: 'and another' })).data;
+  const r = await admin.patch('/work-packages-bulk', { ids: [w1.id, w2.id], changes: { sprint_id: sp.id } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await admin.get(`/work-packages/${w1.id}`)).data.sprint_id, sp.id);
+  const list = (await admin.get('/sprints')).data.sprints;
+  assert.ok(list.find(x => x.id === sp.id).project_ids.includes(b.id), 'the project joined the sprint');
+});
+
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
   assert.equal((await dev.get('/timelines')).status, 403, 'off by default');
   const p = (await admin.post('/projects', { name: 'Timeline P', identifier: 'TLP' })).data;
