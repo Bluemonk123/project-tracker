@@ -1503,6 +1503,19 @@ test('solution notes: kept apart from comments, @mention notifies the person', a
   assert.ok((await dev.get('/notifications')).data.some(n => n.reason === 'mentioned' && /solution note/.test(n.message)), 'the person mentioned in a note is told');
 });
 
+test('work timer: one person can run timers on several tasks at once', async () => {
+  const p = (await admin.post('/projects', { name: 'Multi timers', identifier: 'MTIM' })).data;
+  const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'first' })).data;
+  const b = (await admin.post('/work-packages', { project_id: p.id, subject: 'second' })).data;
+  await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' });
+  await admin.post(`/work-packages/${b.id}/timer`, { action: 'start' });
+  assert.equal((await admin.get(`/work-packages/${a.id}`)).data.timer.state, 'running', 'starting the second leaves the first running');
+  assert.equal((await admin.get(`/work-packages/${b.id}`)).data.timer.state, 'running');
+  await admin.post(`/work-packages/${a.id}/timer`, { action: 'pause' });
+  await admin.post(`/work-packages/${a.id}/timer`, { action: 'resume' });
+  assert.equal((await admin.get(`/work-packages/${b.id}`)).data.timer.state, 'running', 'resuming one leaves the other running');
+});
+
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
   assert.equal((await dev.get('/timelines')).status, 403, 'off by default');
   const p = (await admin.post('/projects', { name: 'Timeline P', identifier: 'TLP' })).data;

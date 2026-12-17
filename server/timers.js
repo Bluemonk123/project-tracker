@@ -1,5 +1,5 @@
-// Work timers on tasks: Start → Pause / Resume → Stop. Each person has their own timer per task; starting one pauses
-// any other running timer of theirs. Stopping (or the task reaching a closed status) records the start and stop time
+// Work timers on tasks: Start → Pause / Resume → Stop. Each person has their own timer per task, and can run
+// timers on several tasks at the same time (starting or resuming one leaves the others running). Stopping (or the task reaching a closed status) records the start and stop time
 // and the worked hours. Each running stretch is logged as time spent on the day(s) it ran, when it is paused or stopped
 // (so Spent, the User Board and Timelines put the hours on the right days).
 import { get, all, run } from './db.js';
@@ -42,7 +42,6 @@ function pause(t) {
 
 export function startTimer(wp, userId) {
   if (activeTimer(wp.id, userId)) return resumeTimer(wp, userId);
-  for (const t of all("SELECT * FROM wp_timers WHERE user_id = ? AND state = 'running'", userId)) pause(t);
   const at = nowIso();
   run("INSERT INTO wp_timers(wp_id, user_id, project_id, state, started_at, run_started_at, seconds) VALUES(?,?,?,'running',?,?,0)", wp.id, userId, wp.project_id, at, at);
 }
@@ -55,7 +54,6 @@ export function pauseTimer(wp, userId) {
 export function resumeTimer(wp, userId) {
   const t = activeTimer(wp.id, userId);
   if (!t || t.state === 'running') return;
-  for (const o of all("SELECT * FROM wp_timers WHERE user_id = ? AND state = 'running'", userId)) pause(o);
   run("UPDATE wp_timers SET state = 'running', run_started_at = ? WHERE id = ?", nowIso(), t.id);
 }
 

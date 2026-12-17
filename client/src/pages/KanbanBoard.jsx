@@ -222,7 +222,7 @@ function CardTimer({ w, onChanged }) {
       const r = await api.post(`/work-packages/${w.id}/timer`, { action });
       setT(r.timer && r.timer.state !== 'stopped' ? r.timer : null);
       if (action === 'stop') toast(`${w.key}: timer stopped, ${r.timer?.seconds ? (r.timer.seconds / 3600).toFixed(2) : '0'} h recorded`);
-      onChanged?.(); // starting one timer pauses any other of yours; stop / pause add the hours to Spent
+      onChanged?.(); // stop / pause add the hours to Spent
     } catch (err) { toast(err.message, 'error'); }
     setBusy(false);
   };
