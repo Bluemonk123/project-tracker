@@ -71,7 +71,7 @@ const FIELD_LABELS = {
 const hms = (secs) => { const s = Math.max(0, Math.floor(secs)); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const stamp = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 function WorkTimer({ wp, onChanged, canUse = true }) {
-  const { toast } = useApp();
+  const { toast, user } = useApp();
   const [t, setT] = useState(wp.timer);
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
@@ -87,6 +87,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
     try {
       const r = await api.post(`/work-packages/${wp.id}/timer`, { action });
       setT(r.timer);
+      if (r.assigned_to_me) { toast(`${wp.key} is now assigned to you`); onChanged?.(); }
       if (action === 'stop') toast(`Timer stopped: ${r.timer?.seconds ? (r.timer.seconds / 3600).toFixed(2) : '0'} h recorded`);
       if (action === 'stop' || action === 'pause') onChanged?.(); // the stretch just worked is now in Spent
     } catch (e) { toast(e.message, 'error'); }
@@ -94,6 +95,9 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
   };
   const active = running || paused;
   const main = running ? ['pause', 'Pause', 'pause'] : paused ? ['resume', 'Resume', 'play'] : ['start', 'Start', 'play'];
+  // only the assignee starts / resumes the timer; on an unassigned task anyone can, and becomes the assignee
+  const canStart = !wp.assignee_id || wp.assignee_id === user.id;
+  const showMain = main[0] === 'pause' || canStart;
   const est = Number(wp.estimated_hours) || 0;
   // Spent: hours already logged, plus the stretch running now
   const spent = (Number(wp.spent_hours) || 0) + (liveRun(t) + others.reduce((n, o) => n + liveRun(o), 0)) / 3600; // logged hours + every stretch running now
@@ -112,11 +116,11 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
               <span className="xs soft" title="Your last timer on this task">Last: {stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
             </> : <>
               <span className="wp-timer-clock idle">00:00:00</span>
-              <span className="xs soft">Start the timer when you begin work</span>
+              <span className="xs soft">{canStart ? (wp.assignee_id ? 'Start the timer when you begin work' : 'Starting the timer assigns this task to you') : `Only ${wp.assignee_name || 'the assignee'} can start the timer`}</span>
             </>}
           </div>
           {canUse && <div className="wp-timer-btns">
-            {!(wp.is_closed && !active) && (
+            {!(wp.is_closed && !active) && showMain && (
               <button type="button" className={`btn sm ${main[0] === 'pause' ? '' : 'primary'}`} disabled={busy} onClick={() => act(main[0])}><Icon name={main[2]} size={14} />{main[1]}</button>
             )}
             {active && <button type="button" className="btn sm icon danger-ghost" disabled={busy} onClick={() => act('stop')} title="Stop and record the hours" aria-label="Stop timer"><Icon name="stop" size={14} /></button>}

@@ -1531,6 +1531,22 @@ test('work timer: everyone sees other people\'s live timers on a task (board car
   assert.equal((await dev.get(`/work-packages/${w.id}`)).data.other_timers.length, 0, 'own timer is not listed as someone else\'s');
 });
 
+test('work timer: only the assignee starts it; on an unassigned task anyone can, and becomes the assignee', async () => {
+  const p = (await admin.post('/projects', { name: 'Timer owner', identifier: 'TOWN' })).data;
+  await admin.post(`/projects/${p.identifier}/members`, { user_id: ids.dev, role_id: 3 });
+  const theirs = (await admin.post('/work-packages', { project_id: p.id, subject: 'dev owns this', assignee_id: ids.dev })).data;
+  const r = await admin.post(`/work-packages/${theirs.id}/timer`, { action: 'start' });
+  assert.equal(r.status, 403); assert.match(r.data.error, /assigned to/);
+  assert.equal((await dev.post(`/work-packages/${theirs.id}/timer`, { action: 'start' })).data.timer.state, 'running');
+  const open = (await admin.post('/work-packages', { project_id: p.id, subject: 'nobody yet', assignee_id: null })).data;
+  const s1 = (await dev.post(`/work-packages/${open.id}/timer`, { action: 'start' })).data;
+  assert.equal(s1.assigned_to_me, true); assert.equal(s1.timer.state, 'running');
+  const d = (await admin.get(`/work-packages/${open.id}`)).data;
+  assert.equal(d.assignee_id, ids.dev, 'starting the timer assigned the task');
+  assert.ok(d.journals.some(j => String(typeof j.changes === 'string' ? j.changes : JSON.stringify(j.changes || '')).includes('assignee_id')), 'the assignment is in the history');
+  assert.equal((await admin.post(`/work-packages/${open.id}/timer`, { action: 'start' })).status, 403, 'now only the new assignee');
+});
+
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {
   assert.equal((await dev.get('/timelines')).status, 403, 'off by default');
   const p = (await admin.post('/projects', { name: 'Timeline P', identifier: 'TLP' })).data;

@@ -834,8 +834,25 @@ r.post('/work-packages/:id/timer', (req, res) => {
   const action = String(req.body.action || '');
   if (wp.is_closed && (action === 'start' || action === 'resume')) fail(400, 'This task is closed. Reopen it to start the timer.');
   const fn = { start: startTimer, pause: pauseTimer, resume: resumeTimer, stop: stopTimer }[action] || fail(400, 'Unknown timer action.');
-  tx(() => fn(wp, req.user.id));
-  res.json({ timer: timerView(activeTimer(wp.id, req.user.id) || lastTimer(wp.id, req.user.id)) });
+  // Only the person the task is assigned to runs its timer. An unassigned task can be started by anyone who may log
+  // time on it, and starting it assigns the task to them. (Pause / Stop of a timer someone already has always works.)
+  let autoAssigned = false;
+  if (action === 'start' || action === 'resume') {
+    if (wp.assignee_id && wp.assignee_id !== req.user.id) {
+      const who = get('SELECT name FROM users WHERE id = ?', wp.assignee_id)?.name || 'someone else';
+      fail(403, `${wp.key} is assigned to ${who}. Only they can start its timer.`);
+    }
+    autoAssigned = !wp.assignee_id;
+  }
+  tx(() => {
+    if (autoAssigned) {
+      run("UPDATE work_packages SET assignee_id = ?, updated_at = datetime('now') WHERE id = ?", req.user.id, wp.id);
+      run('INSERT INTO journals(wp_id, user_id, notes, changes) VALUES(?,?,?,?)', wp.id, req.user.id, null, JSON.stringify({ assignee_id: [null, req.user.id] }));
+      watch(wp.id, req.user.id);
+    }
+    fn(wp, req.user.id);
+  });
+  res.json({ timer: timerView(activeTimer(wp.id, req.user.id) || lastTimer(wp.id, req.user.id)), assigned_to_me: autoAssigned });
 });
 
 r.delete('/work-packages/:id', (req, res) => {
