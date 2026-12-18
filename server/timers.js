@@ -5,12 +5,23 @@
 import { get, all, run } from './db.js';
 
 const nowIso = () => new Date().toISOString();
-const localDay = (iso) => {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-// seconds worked so far: the finished segments plus the running one
-export const elapsed = (t, at = Date.now()) => t.seconds + (t.state === 'running' && t.run_started_at ? Math.max(0, Math.round((at - Date.parse(t.run_started_at)) / 1000)) : 0);
+// Work days are Indian Standard Time (UTC+05:30, no daylight saving), whatever the server's own time zone is.
+const IST_MS = 330 * 60000;
+export const istDay = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 10);
+const istMidnightAfter = (ms) => { const d = new Date(ms + IST_MS); d.setUTCHours(24, 0, 0, 0); return d.getTime() - IST_MS; };
+// Day cut-off: a timer still running at 10:00 PM IST is paused at 10:00 PM (hours counted up to then).
+// A stretch started after 10:00 PM runs to midnight at most.
+// TIMER_CUTOFF_HOUR (1-24, default 22) changes the hour (24 = midnight); 'off' turns the cut-off off (tests).
+export const cutoffHour = () => { const h = Number(process.env.TIMER_CUTOFF_HOUR); return Number.isFinite(h) && h > 0 && h <= 24 ? h : 22; };
+export function cutoffFor(runStartMs) {
+  if (/^off$/i.test(String(process.env.TIMER_CUTOFF_HOUR || ''))) return Infinity; // tests: no cut-off
+  const d = new Date(runStartMs + IST_MS); d.setUTCHours(cutoffHour(), 0, 0, 0);
+  const cut = d.getTime() - IST_MS;
+  return runStartMs < cut ? cut : istMidnightAfter(runStartMs);
+}
+const runEnd = (t, at = Date.now()) => Math.min(at, cutoffFor(Date.parse(t.run_started_at)));
+// seconds worked so far: the finished segments plus the running one (never past the day cut-off)
+export const elapsed = (t, at = Date.now()) => t.seconds + (t.state === 'running' && t.run_started_at ? Math.max(0, Math.round((runEnd(t, at) - Date.parse(t.run_started_at)) / 1000)) : 0);
 
 export const activeTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE wp_id = ? AND user_id = ? AND state IN ('running','paused') ORDER BY id DESC LIMIT 1", wpId, userId);
 // the last finished timer, shown when no timer is running (its start / stop dates and hours)
@@ -18,29 +29,48 @@ export const lastTimer = (wpId, userId) => get("SELECT * FROM wp_timers WHERE wp
 
 // seconds = finished stretches; run_seconds = the running stretch so far, worked out on the server's clock, so the
 // page counts on from there with its own timer and never reads a person's computer clock (which may be off).
-export const runSeconds = (t, at = Date.now()) => (t.state === 'running' && t.run_started_at ? Math.max(0, Math.round((at - Date.parse(t.run_started_at)) / 1000)) : 0);
-export const timerView = (t) => (t ? { id: t.id, user_id: t.user_id, user_name: t.user_name ?? get('SELECT name FROM users WHERE id = ?', t.user_id)?.name ?? null, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: t.seconds, run_seconds: runSeconds(t), run_started_at: t.state === 'running' ? t.run_started_at : null } : null);
-
-// Log one running stretch (run_started_at → now) as time spent, split at midnight so each day gets its own hours.
-function logStretch(t, comment = 'Work timer') {
+export const runSeconds = (t, at = Date.now()) => (t.state === 'running' && t.run_started_at ? Math.max(0, Math.round((runEnd(t, at) - Date.parse(t.run_started_at)) / 1000)) : 0);
+// how long the running stretch may still grow before the cut-off (the page stops counting there)
+const runLimit = (t) => {
   if (t.state !== 'running' || !t.run_started_at) return null;
-  let start = new Date(t.run_started_at); const end = new Date();
+  const cut = cutoffFor(Date.parse(t.run_started_at));
+  return Number.isFinite(cut) ? Math.max(0, Math.round((cut - Date.parse(t.run_started_at)) / 1000)) : null;
+};
+export const timerView = (t) => (t ? { id: t.id, user_id: t.user_id, user_name: t.user_name ?? get('SELECT name FROM users WHERE id = ?', t.user_id)?.name ?? null, state: t.state, started_at: t.started_at, stopped_at: t.stopped_at, seconds: t.seconds, run_seconds: runSeconds(t), run_limit: runLimit(t), run_started_at: t.state === 'running' ? t.run_started_at : null, auto_paused_at: t.state === 'paused' ? t.auto_paused_at || null : null } : null);
+
+// Log one running stretch (run_started_at → end, never past the day cut-off) as time spent, split at IST midnight
+// so each day gets its own hours.
+function logStretch(t, comment = 'Work timer', endMs = Date.now()) { // eslint-disable-line default-param-last
+  if (t.state !== 'running' || !t.run_started_at) return null;
+  let start = Date.parse(t.run_started_at); const end = runEnd(t, endMs);
   let id = null;
   while (start < end) {
-    const midnight = new Date(start); midnight.setHours(24, 0, 0, 0);
-    const stop = midnight < end ? midnight : end;
+    const stop = Math.min(istMidnightAfter(start), end);
     const h = Math.round(((stop - start) / 3600000) * 100) / 100;
     if (h >= 0.01) id = run('INSERT INTO time_entries(project_id, wp_id, user_id, spent_on, hours, activity, comment) VALUES(?,?,?,?,?,?,?)',
-      t.project_id, t.wp_id, t.user_id, localDay(start.toISOString()), Math.min(24, h), 'Development', comment).id;
+      t.project_id, t.wp_id, t.user_id, istDay(start), Math.min(24, h), 'Development', comment).id;
     start = stop;
   }
   return id;
 }
 
-function pause(t) {
+function pause(t, { auto = false, at = Date.now() } = {}) {
   if (t.state !== 'running') return;
-  logStretch(t);
-  run("UPDATE wp_timers SET state = 'paused', seconds = ?, run_started_at = NULL WHERE id = ?", elapsed(t), t.id);
+  logStretch(t, auto ? 'Work timer (paused at the day cut-off)' : 'Work timer', at);
+  run("UPDATE wp_timers SET state = 'paused', seconds = ?, run_started_at = NULL, auto_paused_at = ? WHERE id = ?", elapsed(t, at), auto ? new Date(cutoffFor(Date.parse(t.run_started_at))).toISOString() : null, t.id);
+}
+
+// Pause every timer that ran past its day cut-off (10:00 PM IST), counting its hours only up to the cut-off.
+// Runs every minute, from the host's cron job and before timers are shown, so a late check never adds time.
+let lastCut = 0;
+export function autoCutoff(at = Date.now(), { force = false } = {}) {
+  if (!force && at - lastCut < 15000) return 0; // checked at most every 15 s (hours are capped at the cut-off anyway)
+  lastCut = at;
+  let n = 0;
+  for (const t of all("SELECT * FROM wp_timers WHERE state = 'running' AND run_started_at IS NOT NULL")) {
+    if (at >= cutoffFor(Date.parse(t.run_started_at))) { pause(t, { auto: true, at }); n++; }
+  }
+  return n;
 }
 
 export function startTimer(wp, userId) {
@@ -57,7 +87,7 @@ export function pauseTimer(wp, userId) {
 export function resumeTimer(wp, userId) {
   const t = activeTimer(wp.id, userId);
   if (!t || t.state === 'running') return;
-  run("UPDATE wp_timers SET state = 'running', run_started_at = ? WHERE id = ?", nowIso(), t.id);
+  run("UPDATE wp_timers SET state = 'running', run_started_at = ?, auto_paused_at = NULL WHERE id = ?", nowIso(), t.id);
 }
 
 // Finish a timer: the last running stretch is logged (earlier stretches were logged at each pause), and the

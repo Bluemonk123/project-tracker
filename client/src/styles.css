@@ -1990,3 +1990,15 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .boot-msg { display: flex; flex-direction: column; gap: 4px; max-width: 360px; font-size: var(--fs-sm); color: var(--ink-2); }
 .boot-msg b { font-size: 16px; color: var(--ink); }
 .boot-actions { display: flex; gap: 8px; }
+/* Timer card: hours per day */
+.wp-daily { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); display: grid; gap: 8px; }
+.wp-daily-day { display: grid; gap: 4px; }
+.wp-daily-head { display: flex; justify-content: space-between; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.wp-daily .wp-spent-past-row { padding-left: 4px; color: var(--ink-2); }
+.wp-daily .link-btn { justify-self: start; }
+/* board column header: name + count together, expand + add together */
+.kb-col-title { flex-wrap: nowrap; align-items: center; }
+.kb-col-title h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-col-title .kb-count { flex: none; }
+.kb-col-head .kb-expand + .kb-add { margin-left: -5px; }
+.kb-col-head { gap: 6px; }

@@ -10,7 +10,9 @@ import { can, fail, visibleProjectIds } from '../access.js';
 import { todayISO } from '../util.js';
 import { leaveMap } from '../leaves.js';
 
+import { autoCutoff } from '../timers.js';
 const r = Router();
+r.use((_req, _res, next) => { try { autoCutoff(); } catch (e) { console.error('Timer cut-off failed:', e.message); } next(); });
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const ids = (v) => String(v || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);

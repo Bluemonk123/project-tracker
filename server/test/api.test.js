@@ -1,4 +1,5 @@
 // End-to-end API test. Runs against a throwaway database.
+process.env.TIMER_CUTOFF_HOUR = 'off'; // the 10 PM day cut-off has its own test with fixed times
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -1590,6 +1591,33 @@ test('sprints: selected tasks can go into any running sprint; their project join
   assert.equal((await admin.get(`/work-packages/${w1.id}`)).data.sprint_id, sp.id);
   const list = (await admin.get('/sprints')).data.sprints;
   assert.ok(list.find(x => x.id === sp.id).project_ids.includes(b.id), 'the project joined the sprint');
+});
+
+test('work timer: 10 PM IST day cut-off pauses a running timer and counts hours only up to 10 PM', async () => {
+  const { run, get, all } = await import('../db.js');
+  const { cutoffFor, autoCutoff, istDay } = await import('../timers.js');
+  process.env.TIMER_CUTOFF_HOUR = '22';
+  try {
+    // 18 Dec 2026, 20:30 IST = 15:00 UTC → cut-off 22:00 IST = 16:30 UTC; a start at 22:30 IST runs to midnight IST
+    assert.equal(new Date(cutoffFor(Date.parse('2026-12-18T15:00:00Z'))).toISOString(), '2026-12-18T16:30:00.000Z');
+    assert.equal(new Date(cutoffFor(Date.parse('2026-12-18T17:00:00Z'))).toISOString(), '2026-12-18T18:30:00.000Z');
+    assert.equal(istDay(Date.parse('2026-12-18T19:00:00Z')), '2026-12-19', 'after midnight IST is the next day');
+    const p = (await admin.post('/projects', { name: 'Cut-off', identifier: 'CUTO' })).data;
+    const me = (await admin.get('/auth/me')).data.user;
+    const w = (await admin.post('/work-packages', { project_id: p.id, subject: 'left running', assignee_id: me.id })).data;
+    await admin.post(`/work-packages/${w.id}/timer`, { action: 'start' });
+    run("UPDATE wp_timers SET run_started_at = '2026-12-18T15:00:00.000Z', started_at = '2026-12-18T15:00:00.000Z' WHERE wp_id = ? AND state = 'running'", w.id);
+    // the check runs the next morning: only 20:30 → 22:00 IST (1.5 h) is counted, on 18 Dec
+    assert.ok(autoCutoff(Date.parse('2026-12-19T03:30:00Z'), { force: true }) >= 1); // (timers other tests left running are paused too)
+    const t = get('SELECT * FROM wp_timers WHERE wp_id = ?', w.id);
+    assert.equal(t.state, 'paused'); assert.equal(t.seconds, 5400); assert.equal(t.auto_paused_at, '2026-12-18T16:30:00.000Z');
+    assert.deepEqual(all('SELECT spent_on, hours FROM time_entries WHERE wp_id = ?', w.id).map(x => [x.spent_on, x.hours]), [['2026-12-18', 1.5]]);
+    const d = (await admin.get(`/work-packages/${w.id}`)).data;
+    assert.deepEqual(d.spent_daily.map(x => [x.day, x.hours]), [['2026-12-18', 1.5]]);
+    assert.equal(d.timer.auto_paused_at, '2026-12-18T16:30:00.000Z');
+    // resuming starts a new stretch
+    assert.equal((await admin.post(`/work-packages/${w.id}/timer`, { action: 'resume' })).data.timer.state, 'running');
+  } finally { process.env.TIMER_CUTOFF_HOUR = 'off'; }
 });
 
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {

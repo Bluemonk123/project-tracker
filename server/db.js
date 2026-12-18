@@ -553,6 +553,7 @@ function migrate() {
   // daily capacity in hours for the User Board (empty = the working calendar's hours per day)
   if (!all('PRAGMA table_info(users)').some(c => c.name === 'daily_hours')) db.exec('ALTER TABLE users ADD COLUMN daily_hours REAL');
   if (!all('PRAGMA table_info(journals)').some(c => c.name === 'kind')) db.exec('ALTER TABLE journals ADD COLUMN kind TEXT'); // NULL = comment / change, note = solution note
+  if (!all('PRAGMA table_info(wp_timers)').some(c => c.name === 'auto_paused_at')) db.exec('ALTER TABLE wp_timers ADD COLUMN auto_paused_at TEXT'); // paused by the 10 PM day cut-off
   if (!all('PRAGMA table_info(wp_timers)').some(c => c.name === 'closed_stop')) db.exec('ALTER TABLE wp_timers ADD COLUMN closed_stop INTEGER NOT NULL DEFAULT 0');
   if (!all('PRAGMA table_info(users)').some(c => c.name === 'all_projects')) db.exec('ALTER TABLE users ADD COLUMN all_projects INTEGER NOT NULL DEFAULT 0');
   if (!getSetting('migration_single_roles_v1')) {

@@ -9,10 +9,12 @@ import { get, all, run } from '../db.js';
 import { can, fail, visibleProjectIds, parseList } from '../access.js';
 import { todayISO, numOrNull } from '../util.js';
 import { calendar, isWorkingDay, holidaySet } from '../calendar.js';
-import { elapsed, runSeconds } from '../timers.js';
+import { elapsed, runSeconds, autoCutoff } from '../timers.js';
 import { leaveMap, leaveDays } from '../leaves.js';
 
 const r = Router();
+// pause any timer that ran past the 10 PM IST day cut-off before timers and hours are read or changed
+r.use((_req, _res, next) => { try { autoCutoff(); } catch (e) { console.error('Timer cut-off failed:', e.message); } next(); });
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // Everyone who can open the Sprint Board (can see tasks in at least one project); they see only the projects they can see.
 const canSee = (req) => req.user.is_admin || can(req, 'reports.view') || visibleProjectIds(req, 'wp.view').length > 0;

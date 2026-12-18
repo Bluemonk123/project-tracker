@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask, reopenTimersForTask, taskTimer, cardTimers, stopTimersOfOthers } from '../timers.js';
+import { activeTimer, lastTimer, timerView, startTimer, pauseTimer, resumeTimer, stopTimer, stopTimersForTask, reopenTimersForTask, taskTimer, cardTimers, stopTimersOfOthers, autoCutoff, istDay } from '../timers.js';
 import { get, all, run, tx } from '../db.js';
 import { need, can, fail, visibleProjectIds, parseList } from '../access.js';
 import { requireText, dateOrNull, intOrNull, numOrNull, notify, mentionedUserIds, todayISO } from '../util.js';
@@ -10,6 +10,8 @@ import { checkSprintMove, sprintState } from '../sprints.js';
 
 const norm = (v) => String(v ?? '').trim();
 const r = Router();
+// pause any timer that ran past the 10 PM IST day cut-off before timers and hours are read or changed
+r.use((_req, _res, next) => { try { autoCutoff(); } catch (e) { console.error('Timer cut-off failed:', e.message); } next(); });
 
 const BASE_SELECT = `
   SELECT wp.*, p.identifier AS project_identifier, p.name AS project_name, p.color AS project_color,
@@ -663,6 +665,10 @@ r.get('/work-packages/:id', (req, res) => {
     // Spent per person (current assignee and anyone who worked on it before), most hours first
     spent_by: all(`SELECT te.user_id, u.name AS user_name, ROUND(SUM(te.hours), 2) AS hours FROM time_entries te JOIN users u ON u.id = te.user_id
                    WHERE te.wp_id = ? GROUP BY te.user_id ORDER BY hours DESC`, wp.id),
+    // hours per day and person (newest day first), so the split of Spent across days is visible
+    spent_daily: all(`SELECT te.spent_on AS day, te.user_id, u.name AS user_name, ROUND(SUM(te.hours), 2) AS hours FROM time_entries te JOIN users u ON u.id = te.user_id
+                      WHERE te.wp_id = ? GROUP BY te.spent_on, te.user_id ORDER BY te.spent_on DESC, hours DESC`, wp.id),
+    today: istDay(Date.now()), // IST date, to add a running timer's time to today's row
     ...assignmentInfo(wp), carry_from: carryFrom(wp),
     can: {
       edit: canEditWp(req, wp), assign: can(req, 'wp.assign', wp.project_id) || can(req, 'wp.edit', wp.project_id),

@@ -70,6 +70,38 @@ const FIELD_LABELS = {
 // Closing the task stops it too.
 const hms = (secs) => { const s = Math.max(0, Math.floor(secs)); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const stamp = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+// Spent split by day: each day's hours per person (current assignee and anyone before), newest day first, with
+// the stretch running now added to today. The latest 3 days, "View all" for the rest.
+function DailyHours({ wp, t }) {
+  const [all, setAll] = useState(false);
+  const rows = (wp.spent_daily || []).map(x => ({ ...x }));
+  const live = liveRun(t) / 3600;
+  if (live > 0 && t?.user_id) {
+    const today = rows.find(x => x.day === wp.today && x.user_id === t.user_id);
+    if (today) today.hours += live; else rows.unshift({ day: wp.today, user_id: t.user_id, user_name: t.user_name, hours: live });
+  }
+  const days = [];
+  for (const r of rows) { let d = days.find(x => x.day === r.day); if (!d) days.push(d = { day: r.day, people: [], total: 0 }); d.people.push(r); d.total += r.hours; }
+  days.sort((a, b) => (a.day < b.day ? 1 : -1));
+  if (!days.length) return null;
+  const shown = all ? days : days.slice(0, 3);
+  const r2 = (h) => Math.round(h * 100) / 100;
+  return (
+    <div className="wp-daily">
+      <div className="xs soft">Daily hours</div>
+      {shown.map(d => (
+        <div key={d.day} className="wp-daily-day">
+          <div className="wp-daily-head"><span>{d.day === wp.today ? 'Today' : fmtDate(d.day)}</span><b>{fmtHours(r2(d.total))}</b></div>
+          {d.people.map(p => (
+            <div key={p.user_id} className="wp-spent-past-row"><Avatar id={p.user_id} name={p.user_name} size={18} /><span className="grow ellipsis">{p.user_name}</span><span>{fmtHours(r2(p.hours))}</span></div>
+          ))}
+        </div>
+      ))}
+      {days.length > 3 && <button type="button" className="link-btn xs" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `View all (${days.length} days)`}</button>}
+    </div>
+  );
+}
+
 // The task's work timer, shown the same to everyone who opens the task (running / paused / last finished / not
 // started). Only its owner controls it: the assignee, or anyone on an unassigned task (starting assigns it to them).
 function WorkTimer({ wp, onChanged, canUse = true }) {
@@ -114,7 +146,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
           <div className="wp-timer-info">
             {active ? <>
               <span className="wp-timer-clock" aria-live="off">{hms(liveSeconds(t))}</span>
-              <span className="xs soft">{owner}Started {stamp(t.started_at)}</span>
+              <span className="xs soft">{owner}{paused && t.auto_paused_at ? `Paused at the 10 PM cut-off (${stamp(t.auto_paused_at)})` : `Started ${stamp(t.started_at)}`}</span>
             </> : t?.state === 'stopped' ? <>
               <span className="wp-timer-clock done">{hms(t.seconds)}</span>
               <span className="xs soft" title="The last timer on this task">{owner}Last: {stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
@@ -144,7 +176,8 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
             <div className="wp-spent-past-row total"><span className="grow">Total on this task</span><b>{fmtHours(Math.round(total * 100) / 100)}</b></div>
           </div>
         )}
-        <div className="xs muted wp-lock"><Icon name="lock" size={12} /> Filled by the timer only</div>
+        <DailyHours wp={wp} t={t} />
+        <div className="xs muted wp-lock"><Icon name="lock" size={12} /> Filled by the timer only · running timers pause at 10 PM</div>
       </div>
     </section>
   );

@@ -7,7 +7,9 @@ const receivedAt = (obj) => { if (!seen.has(obj)) seen.set(obj, Date.now()); ret
 // seconds in the running stretch right now (0 when not running)
 export function liveRun(t) {
   if (!t || t.state !== 'running') return 0;
-  return Math.max(0, (Number(t.run_seconds) || 0) + (Date.now() - receivedAt(t)) / 1000);
+  const secs = Math.max(0, (Number(t.run_seconds) || 0) + (Date.now() - receivedAt(t)) / 1000);
+  // never past the day cut-off (10 PM IST): the server pauses the timer there
+  return t.run_limit != null ? Math.min(secs, t.run_limit) : secs;
 }
 // total seconds on the timer right now: finished stretches + the running one
 export const liveSeconds = (t) => (t ? (Number(t.seconds) || 0) + liveRun(t) : 0);

@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { BACKUP_DIR, backupNow, setSetting } from './db.js';
 import { copyDue, scheduleCopies } from './routes/backupcopy.js';
 import { inboundDue, scheduleInbound } from './inbound.js';
+import { autoCutoff } from './timers.js';
 import { flushNotificationEmails } from './notifymail.js';
 import { returnLeftovers } from './sprintLeftovers.js';
 
@@ -30,11 +31,12 @@ export async function runDueJobs() {
   if (running) return { busy: true }; // a previous call is still working
   running = (async () => {
     let sprints; try { sprints = returnLeftovers(); } catch (e) { sprints = { ok: false, error: e.message }; }
+    let timers; try { timers = { paused_at_cutoff: autoCutoff(Date.now(), { force: true }) }; } catch (e) { timers = { ok: false, error: e.message }; }
     const backup = autoBackup();
     const copy = await copyDue();
     const mailbox = await inboundDue();
     const notifications = await flushNotificationEmails().catch(e => ({ ok: false, error: e.message }));
-    return { sprints, backup, copy, mailbox, notifications };
+    return { sprints, timers, backup, copy, mailbox, notifications };
   })();
   try { return await running; } finally { running = null; }
 }
@@ -51,6 +53,7 @@ export function startTimers() {
   const leftovers = () => { try { returnLeftovers(); } catch (e) { console.error('Sprint leftovers failed:', e.message); } };
   setTimeout(leftovers, 15_000);
   setInterval(leftovers, 10 * 60_000).unref();
+  setInterval(() => { try { autoCutoff(); } catch (e) { console.error('Timer cut-off failed:', e.message); } }, 60_000).unref(); // 10 PM IST day cut-off
 }
 
 // GET /api/cron?key=...  (or header X-Cron-Key). Without CRON_KEY set, the address does not exist.

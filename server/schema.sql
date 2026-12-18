@@ -626,7 +626,8 @@ CREATE TABLE IF NOT EXISTS wp_timers (
   stopped_at     TEXT,
   hours          REAL,
   time_entry_id  INTEGER,
-  closed_stop    INTEGER NOT NULL DEFAULT 0,         -- 1 = stopped because the task was closed (reopening pauses it again)
+  closed_stop    INTEGER NOT NULL DEFAULT 0,
+  auto_paused_at TEXT,                                -- set when the 10 PM day cut-off paused it         -- 1 = stopped because the task was closed (reopening pauses it again)
   created_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_wp_timers_wp ON wp_timers(wp_id, user_id);
