@@ -169,11 +169,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
         <div className="wp-spent-bar"><span className={est && spent > est ? 'over' : ''} style={{ width: `${pct}%` }} /></div>
         {past.length > 0 && (
           <div className="wp-spent-past">
-            <div className="xs soft">Earlier on this task</div>
-            {past.map(x => (
-              <div key={x.user_id} className="wp-spent-past-row"><Avatar id={x.user_id} name={x.user_name} size={18} /><span className="grow ellipsis">{x.user_name}</span><b>{fmtHours(x.hours)}</b></div>
-            ))}
-            <div className="wp-spent-past-row total"><span className="grow">Total on this task</span><b>{fmtHours(Math.round(total * 100) / 100)}</b></div>
+            <div className="wp-spent-past-row total"><span className="grow">Total on this task (everyone)</span><b>{fmtHours(Math.round(total * 100) / 100)}</b></div>
           </div>
         )}
         <DailyHours wp={wp} t={t} />
