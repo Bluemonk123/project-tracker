@@ -9,15 +9,19 @@ const nowIso = () => new Date().toISOString();
 const IST_MS = 330 * 60000;
 export const istDay = (ms) => new Date(ms + IST_MS).toISOString().slice(0, 10);
 const istMidnightAfter = (ms) => { const d = new Date(ms + IST_MS); d.setUTCHours(24, 0, 0, 0); return d.getTime() - IST_MS; };
-// Day cut-off: a timer still running at 10:00 PM IST is paused at 10:00 PM (hours counted up to then).
-// A stretch started after 10:00 PM runs to midnight at most.
-// TIMER_CUTOFF_HOUR (1-24, default 22) changes the hour (24 = midnight); 'off' turns the cut-off off (tests).
+// Day cut-off (IST): a timer running at 10:00 PM is paused at 10:00 PM (hours counted up to then). Resumed after
+// 10:00 PM it runs until 2:00 AM at most; resumed after 2:00 AM it works as usual until the next 10:00 PM.
+// TIMER_CUTOFF_HOUR (1-24, default 22) moves the evening cut-off; 'off' turns cut-offs off (tests).
 export const cutoffHour = () => { const h = Number(process.env.TIMER_CUTOFF_HOUR); return Number.isFinite(h) && h > 0 && h <= 24 ? h : 22; };
+export const LATE_CUTOFF_HOUR = 2; // the late-night limit after resuming past the evening cut-off
+const istAt = (ms, hour, dayOffset = 0) => { const d = new Date(ms + IST_MS); d.setUTCHours(hour, 0, 0, 0); return d.getTime() - IST_MS + dayOffset * 86400000; };
 export function cutoffFor(runStartMs) {
-  if (/^off$/i.test(String(process.env.TIMER_CUTOFF_HOUR || ''))) return Infinity; // tests: no cut-off
-  const d = new Date(runStartMs + IST_MS); d.setUTCHours(cutoffHour(), 0, 0, 0);
-  const cut = d.getTime() - IST_MS;
-  return runStartMs < cut ? cut : istMidnightAfter(runStartMs);
+  if (/^off$/i.test(String(process.env.TIMER_CUTOFF_HOUR || ''))) return Infinity;
+  const late = istAt(runStartMs, LATE_CUTOFF_HOUR);  // 2:00 AM of the start's IST day
+  if (runStartMs < late) return late;                  // resumed between midnight and 2 AM
+  const evening = istAt(runStartMs, cutoffHour());     // 10:00 PM of the start's IST day
+  if (runStartMs < evening) return evening;            // usual day: pause at 10 PM
+  return istAt(runStartMs, LATE_CUTOFF_HOUR, 1);       // resumed after 10 PM: until 2 AM
 }
 const runEnd = (t, at = Date.now()) => Math.min(at, cutoffFor(Date.parse(t.run_started_at)));
 // seconds worked so far: the finished segments plus the running one (never past the day cut-off)
@@ -56,7 +60,7 @@ function logStretch(t, comment = 'Work timer', endMs = Date.now()) { // eslint-d
 
 function pause(t, { auto = false, at = Date.now() } = {}) {
   if (t.state !== 'running') return;
-  logStretch(t, auto ? 'Work timer (paused at the day cut-off)' : 'Work timer', at);
+  logStretch(t, auto ? 'Work timer (paused at the cut-off)' : 'Work timer', at);
   run("UPDATE wp_timers SET state = 'paused', seconds = ?, run_started_at = NULL, auto_paused_at = ? WHERE id = ?", elapsed(t, at), auto ? new Date(cutoffFor(Date.parse(t.run_started_at))).toISOString() : null, t.id);
 }
 

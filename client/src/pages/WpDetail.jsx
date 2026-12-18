@@ -146,7 +146,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
           <div className="wp-timer-info">
             {active ? <>
               <span className="wp-timer-clock" aria-live="off">{hms(liveSeconds(t))}</span>
-              <span className="xs soft">{owner}{paused && t.auto_paused_at ? `Paused at the 10 PM cut-off (${stamp(t.auto_paused_at)})` : `Started ${stamp(t.started_at)}`}</span>
+              <span className="xs soft">{owner}{paused && t.auto_paused_at ? `Paused automatically at the cut-off (${stamp(t.auto_paused_at)})` : `Started ${stamp(t.started_at)}`}</span>
             </> : t?.state === 'stopped' ? <>
               <span className="wp-timer-clock done">{hms(t.seconds)}</span>
               <span className="xs soft" title="The last timer on this task">{owner}Last: {stamp(t.started_at)} → {stamp(t.stopped_at)}</span>
@@ -177,7 +177,7 @@ function WorkTimer({ wp, onChanged, canUse = true }) {
           </div>
         )}
         <DailyHours wp={wp} t={t} />
-        <div className="xs muted wp-lock"><Icon name="lock" size={12} /> Filled by the timer only · running timers pause at 10 PM</div>
+        <div className="xs muted wp-lock"><Icon name="lock" size={12} /> Filled by the timer only · running timers pause at 10 PM (2 AM if resumed after 10 PM)</div>
       </div>
     </section>
   );

@@ -1598,9 +1598,14 @@ test('work timer: 10 PM IST day cut-off pauses a running timer and counts hours 
   const { cutoffFor, autoCutoff, istDay } = await import('../timers.js');
   process.env.TIMER_CUTOFF_HOUR = '22';
   try {
-    // 18 Dec 2026, 20:30 IST = 15:00 UTC → cut-off 22:00 IST = 16:30 UTC; a start at 22:30 IST runs to midnight IST
+    // 18 Dec 2026, 20:30 IST = 15:00 UTC → paused at 22:00 IST (16:30 UTC)
     assert.equal(new Date(cutoffFor(Date.parse('2026-12-18T15:00:00Z'))).toISOString(), '2026-12-18T16:30:00.000Z');
-    assert.equal(new Date(cutoffFor(Date.parse('2026-12-18T17:00:00Z'))).toISOString(), '2026-12-18T18:30:00.000Z');
+    // resumed at 22:30 IST → runs until 02:00 IST on 19 Dec (20:30 UTC on 18 Dec)
+    assert.equal(new Date(cutoffFor(Date.parse('2026-12-18T17:00:00Z'))).toISOString(), '2026-12-18T20:30:00.000Z');
+    // resumed at 00:30 IST → also until 02:00 IST
+    assert.equal(new Date(cutoffFor(Date.parse('2026-12-18T19:00:00Z'))).toISOString(), '2026-12-18T20:30:00.000Z');
+    // resumed at 09:00 IST the next morning → as usual, until 22:00 IST that day
+    assert.equal(new Date(cutoffFor(Date.parse('2026-12-19T03:30:00Z'))).toISOString(), '2026-12-19T16:30:00.000Z');
     assert.equal(istDay(Date.parse('2026-12-18T19:00:00Z')), '2026-12-19', 'after midnight IST is the next day');
     const p = (await admin.post('/projects', { name: 'Cut-off', identifier: 'CUTO' })).data;
     const me = (await admin.get('/auth/me')).data.user;
