@@ -13,7 +13,7 @@ import { fmtDate, today, diffDays, fmtHours } from '../lib/format.js';
 import UploadTasksModal from './UploadTasks.jsx';
 
 export const SPRINT_STATE = { current: 'Current', planned: 'Future', ended: 'Completed' };
-const STAGE_NAME = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' };
+const STAGE_NAME = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Close', rejected: 'Reject' };
 
 // "18 Nov – 29 Nov · 9 days left"
 export function sprintWhen(s) {

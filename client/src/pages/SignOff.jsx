@@ -298,7 +298,7 @@ function EditModal({ item, departments, onClose, onSaved }) {
 }
 
 // A row's linked tasks: rejected ones are hidden when the row has any other task, shown only when they're all it has.
-const isRejected = (t) => t.status_name === 'Rejected';
+const isRejected = (t) => /^reject/i.test(t.status_name || '');
 const shownTasks = (tasks) => (tasks.some(t => !isRejected(t)) ? tasks.filter(t => !isRejected(t)) : tasks);
 
 // The sprints a row's tasks sit in, most recent first (by start date, then newest sprint).

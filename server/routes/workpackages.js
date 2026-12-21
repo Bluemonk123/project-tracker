@@ -410,7 +410,7 @@ r.get('/work-packages/export.csv', (req, res) => {
     ['start_date', 'Start date'], ['due_date', 'Due date'], ['closed_on', 'Closed on'], ['estimated_hours', 'Estimated hours'], ['spent_hours', 'Spent hours'],
     ['author_name', 'Created by'], ['created_at', 'Created'], ['updated_at', 'Updated']];
   const LABEL = {
-    board_column: { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' },
+    board_column: { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Close', rejected: 'Reject' },
     location: { local: 'On Local', staging: 'On Staging', production: 'On Production', external: 'On External' },
     source: { project: 'Project', ticket: 'Ticket', email: 'Email' },
   };
@@ -537,7 +537,7 @@ function nextNumber(projectId) {
 export const STAGE_FIELD = { design: 'designer_id', develop: 'developer_id', testing: 'tester_id' };
 const STAGE_LABEL = { designer_id: 'Designer', developer_id: 'Developer', tester_id: 'Tester' };
 const STAGE_ROLE = { designer_id: 'designer', developer_id: 'developer', tester_id: 'tester' };
-const STAGE_NAME = { tickets: 'Ticket', new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' };
+const STAGE_NAME = { tickets: 'Ticket', new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Close', rejected: 'Reject' };
 const stageOf = (statusId) => get('SELECT board_column FROM statuses WHERE id = ?', statusId)?.board_column || 'develop';
 function enterStage(wpId, stage, userId) {
   run("UPDATE wp_stages SET left_at = datetime('now') WHERE wp_id = ? AND left_at IS NULL", wpId);

@@ -97,7 +97,7 @@ test('work packages: create, edit rules, journal, relations', async () => {
   await admin.patch('/admin/settings', { task_due_dates: true }); // the due-date tests below need them on
   const meta = (await admin.get('/meta')).data;
   const inProgress = meta.statuses.find(s => s.name === 'In-Progress').id;
-  const done = meta.statuses.find(s => s.name === 'Closed').id;
+  const done = meta.statuses.find(s => s.name === 'Close').id;
   const req = meta.types.find(t => t.name === 'Requirement').id;
   let r = await admin.post('/work-packages', { project_id: ids.project, subject: 'Login requirement', type_id: req, version_id: ids.version });
   assert.equal(r.status, 201, JSON.stringify(r.data)); ids.reqWp = r.data.id;
@@ -291,7 +291,7 @@ test('kanban board: columns, date range, employee and project filters', async ()
   assert.ok(byName('Picked') && byName('Testing'), 'new statuses exist');
   assert.equal(byName('Picked').board_column, 'design');
   assert.equal(byName('Testing').board_column, 'testing');
-  assert.equal(byName('Closed').board_column, 'closed');
+  assert.equal(byName('Close').board_column, 'closed');
   const p = (await admin.post('/projects', { name: 'Board Test', identifier: 'BRD' })).data;
   await admin.post(`/projects/${p.id}/members`, { user_id: ids.dev, role_id: ids.devRole });
   const mk = (b) => admin.post('/work-packages', { project_id: p.id, ...b }).then(r => r.data);
@@ -305,7 +305,7 @@ test('kanban board: columns, date range, employee and project filters', async ()
   let r = await admin.get(q);
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.deepEqual(r.data.columns.map(c => c.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Close', 'Reject']);
-  assert.ok(r.data.columns[5].statuses.some(st => st.name === 'Rejected'), 'Rejected status in the Rejected column');
+  assert.ok(r.data.columns[5].statuses.some(st => st.name === 'Reject'), 'Rejected status in the Rejected column');
   const ids2 = r.data.rows.map(x => x.id);
   assert.ok(ids2.includes(inWeek.id) && ids2.includes(spanning.id) && ids2.includes(undated.id));
   assert.ok(!ids2.includes(nextWeek.id));
@@ -850,7 +850,7 @@ test('task upload template: an Excel file with dropdown lists that the upload re
   const readAll = (await import('read-excel-file/node')).default;
   const lists = (await readAll(buf)).find(x => x.sheet === 'Lists').data;
   assert.ok(lists[0].includes('Type') && lists[0].includes('Location'));
-  assert.ok(lists.some(r => r.includes('On Staging')) && lists.some(r => r.includes('Testing')) && lists.some(r => r.includes('Rejected')));
+  assert.ok(lists.some(r => r.includes('On Staging')) && lists.some(r => r.includes('Testing')) && lists.some(r => r.includes('Reject')));
 });
 
 test('task board: Requestor filter (requested_by) and the list of requestors', async () => {
@@ -1321,9 +1321,9 @@ test('sign-off links: tasks made from a sheet are linked; links can be set by ta
 
 test('statuses are the six board stages', async () => {
   const meta = (await admin.get('/meta')).data;
-  assert.deepEqual(meta.statuses.map(s => s.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Closed', 'Rejected']);
+  assert.deepEqual(meta.statuses.map(s => s.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Close', 'Reject']);
   assert.deepEqual(meta.statuses.map(s => s.board_column), ['new', 'design', 'develop', 'testing', 'closed', 'rejected']);
-  assert.deepEqual(meta.statuses.filter(s => s.is_closed).map(s => s.name), ['Closed', 'Rejected']);
+  assert.deepEqual(meta.statuses.filter(s => s.is_closed).map(s => s.name), ['Close', 'Reject']);
 });
 
 test('sign-off: add a section to a tab, or a new tab from a project without sign-off', async () => {
@@ -1367,7 +1367,7 @@ test('ending a sprint: unfinished tasks move to the chosen sprint in their stage
   const pa = (await admin.post('/projects', { name: 'End A', identifier: 'ENDA' })).data;
   const pb = (await admin.post('/projects', { name: 'End B', identifier: 'ENDB' })).data;
   const meta = (await admin.get('/meta')).data;
-  const dev = meta.statuses.find(s => s.board_column === 'develop').id; const closed = meta.statuses.find(s => s.name === 'Closed').id;
+  const dev = meta.statuses.find(s => s.board_column === 'develop').id; const closed = meta.statuses.find(s => s.name === 'Close').id;
   const t1 = (await admin.post('/work-packages', { project_id: pa.id, subject: 'open in A', status_id: dev })).data;
   const t2 = (await admin.post('/work-packages', { project_id: pa.id, subject: 'done in A', status_id: closed })).data;
   const old = (await admin.post('/sprints', { project_ids: [pa.id], name: 'Old', start_date: d(-3), end_date: d(5), task_ids: [t1.id, t2.id] })).data;
@@ -1397,7 +1397,7 @@ test('a sprint that ends by its date sends unfinished tasks back to Not in a spr
   const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const p = (await admin.post('/projects', { name: 'Leftovers', identifier: 'LEFT' })).data;
   const meta = (await admin.get('/meta')).data;
-  const testing = meta.statuses.find(s => s.board_column === 'testing').id; const rejected = meta.statuses.find(s => s.name === 'Rejected').id;
+  const testing = meta.statuses.find(s => s.board_column === 'testing').id; const rejected = meta.statuses.find(s => s.name === 'Reject').id;
   const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'still testing', status_id: testing })).data;
   const b = (await admin.post('/work-packages', { project_id: p.id, subject: 'rejected one', status_id: rejected })).data;
   const sp = (await admin.post('/sprints', { project_ids: [p.id], name: 'Ran out', start_date: d(-1), end_date: d(5), task_ids: [a.id, b.id] })).data;
@@ -1424,7 +1424,7 @@ test('work timer: start, pause, resume, stop records hours; closing the task sto
   const { run } = await import('../db.js');
   const p = (await admin.post('/projects', { name: 'Timers', identifier: 'TIME' })).data;
   const meta = (await admin.get('/meta')).data;
-  const closed = meta.statuses.find(s => s.name === 'Closed').id;
+  const closed = meta.statuses.find(s => s.name === 'Close').id;
   const me = (await admin.get('/auth/me')).data.user;
   const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'timed work', assignee_id: me.id })).data;
   let r = await admin.post(`/work-packages/${a.id}/timer`, { action: 'start' });
@@ -1464,7 +1464,7 @@ test('work timer: closing stops it, reopening puts it back on Paused with its ho
   const { run } = await import('../db.js');
   const p = (await admin.post('/projects', { name: 'Timers 2', identifier: 'TIM2' })).data;
   const meta = (await admin.get('/meta')).data;
-  const closed = meta.statuses.find(s => s.name === 'Closed').id;
+  const closed = meta.statuses.find(s => s.name === 'Close').id;
   const open = meta.statuses.find(s => s.name === 'New').id;
   const me = (await admin.get('/auth/me')).data.user;
   const a = (await admin.post('/work-packages', { project_id: p.id, subject: 'reopen me', assignee_id: me.id, requested_by: 'Rinku' })).data;

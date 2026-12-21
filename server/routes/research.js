@@ -14,7 +14,7 @@ import { notify } from '../util.js';
 const r = Router();
 // the whole Research page (and its files) needs "Open the Research page"; administrators always have it
 r.use(['/research', '/research-files', '/research-notes'], (req, _res, next) => { if (!req.user?.is_admin && !can(req, 'research.view')) fail(403, 'You do not have access to the Research page.'); next(); });
-export const RESEARCH_STAGES = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' };
+export const RESEARCH_STAGES = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Close', rejected: 'Reject' };
 const KINDS = { solution: 'Solution', reference: 'Reference' };
 const FILE_TYPES = /\.(jpe?g|png|gif|webp|heic|heif|bmp|svg|pdf|zip|docx?|xlsx?|pptx?|csv|txt|md|eml|msg)$/i;
 const MAX_FILES = 20; // per kind

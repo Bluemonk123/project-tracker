@@ -190,8 +190,8 @@ export const STAGES = [
   { key: 'design', name: 'Picked', color: '#B79BDB', field: 'designer', role: 'Designer', activity: 'Design' },
   { key: 'develop', name: 'In-Progress', color: '#5BC8DE', field: 'developer', role: 'Developer', activity: 'Development' },
   { key: 'testing', name: 'Testing', color: '#F39219', field: 'tester', role: 'Tester', activity: 'Testing' },
-  { key: 'closed', name: 'Closed', color: '#7D8796' },
-  { key: 'rejected', name: 'Rejected', color: '#C25B6B' },
+  { key: 'closed', name: 'Close', color: '#7D8796' },
+  { key: 'rejected', name: 'Reject', color: '#C25B6B' },
 ];
 const utc = (s) => new Date(`${s.replace(' ', 'T')}Z`).getTime();
 function fmtSpan(ms) {
@@ -605,7 +605,7 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
                 <span className="k">Update/Close</span>
                 <span className="v" style={{ paddingLeft: 8 }} title={fmtDateTime(wp.updated_at)}>
                   {wp.is_closed
-                    ? `${wp.status_name === 'Rejected' ? 'Rejected' : 'Closed'} on ${fmtDate(wp.closed_on || wp.updated_at, { year: true })}`
+                    ? `${/^reject/i.test(wp.status_name || '') ? 'Rejected' : 'Closed'} on ${fmtDate(wp.closed_on || wp.updated_at, { year: true })}`
                     : `Updated on ${fmtDate(wp.updated_at, { year: true })}`}
                 </span>
                 {dueOn && <>

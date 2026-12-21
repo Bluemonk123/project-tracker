@@ -769,6 +769,11 @@ function migrate() {
     for (const [col, name] of [['design', 'Picked'], ['develop', 'In-Progress'], ['testing', 'Testing']]) run('UPDATE statuses SET name = ? WHERE board_column = ?', name, col);
     setSetting('migration_stage_names_v2', '1');
   }
+  // Closed → Close, Rejected → Reject (Dec 2026)
+  if (!getSetting('migration_stage_names_v3')) {
+    for (const [col, name] of [['closed', 'Close'], ['rejected', 'Reject']]) run('UPDATE statuses SET name = ? WHERE board_column = ?', name, col);
+    setSetting('migration_stage_names_v3', '1');
+  }
   // Every task has an estimate: 2 hours where none was set (new tasks start at 2 hours too).
   if (!getSetting('migration_default_estimate_2h_v1')) {
     run('UPDATE work_packages SET estimated_hours = 2 WHERE estimated_hours IS NULL OR estimated_hours = 0');

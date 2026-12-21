@@ -7,7 +7,7 @@ import { Loading, ErrorBox, Empty, Modal, Field, Person, useAsync, confirmDialog
 import { timeAgo, fmtSize, fmtDateTime } from '../lib/format.js';
 import AdminTickets, { EmailSetup } from './tickets/AdminTickets.jsx';
 
-const BOARD_COLUMN_NAMES = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Closed', rejected: 'Rejected' };
+const BOARD_COLUMN_NAMES = { new: 'New', design: 'Picked', develop: 'In-Progress', testing: 'Testing', closed: 'Close', rejected: 'Reject' };
 
 // ---------------- users ----------------
 function UserModal({ user, onClose, onSaved }) {
