@@ -2002,3 +2002,13 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .kb-col-title .kb-count { flex: none; }
 .kb-col-head .kb-expand + .kb-add { margin-left: -5px; }
 .kb-col-head { gap: 6px; }
+/* stage column headers: smaller, "Name - 12" as plain text, small buttons side by side */
+.kb-col-head { min-height: 38px; padding: 5px 6px 5px 12px; gap: 4px; }
+.kb-col-head h2 { font-size: 14px; }
+.kb-col-title { gap: 0; align-items: baseline; }
+.kb-count.plain { background: none; padding: 0; border-radius: 0; font-size: 14px; font-weight: 600; color: var(--ink-2); line-height: 1.2; white-space: pre; }
+.kb-switch .kb-count.plain { font-size: 13px; }
+.kb-col-head .kb-switch button { font-size: 13px; }
+.kb-col-head .kb-add, .kb-col-head .kb-expand { width: 24px; height: 24px; border-radius: 5px; }
+.kb-col-head .kb-add svg, .kb-col-head .kb-expand svg { width: 14px; height: 14px; }
+.kb-col-head .kb-expand + .kb-add { margin-left: -2px; }

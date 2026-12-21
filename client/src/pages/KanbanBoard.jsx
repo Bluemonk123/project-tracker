@@ -530,7 +530,7 @@ export default function KanbanBoard({ project }) {
           {tickets && (
             <section className="kb-col" aria-label="Tickets">
               <div className="kb-col-head" style={{ '--cc': '#E5484D' }}>
-                <div className="kb-col-title"><h2>Tickets</h2><span className="kb-count">{tickets.length}</span></div>
+                <div className="kb-col-title"><h2>Tickets</h2><span className="kb-count plain"> - {tickets.length}</span></div>
                 <button type="button" className="kb-add" onClick={() => setRaising(true)} title="Raise a ticket" aria-label="Raise a ticket"><Icon name="plus" /></button>
               </div>
               <div className="kb-cards">
@@ -565,13 +565,13 @@ export default function KanbanBoard({ project }) {
                       {[base, rejectedCol].map(c => (
                         <button type="button" key={c.key} role="tab" aria-selected={col.key === c.key} className={col.key === c.key ? 'active' : ''}
                           onClick={() => chooseEnd(c.key)} onDragEnter={() => chooseEnd(c.key)} title={c.key === 'rejected' ? 'Show rejected work (drop here to reject)' : 'Show closed work'}>
-                          {c.name}<span className="kb-count">{byColumn(c).length}</span>
+                          {c.name}<span className="kb-count plain"> - {byColumn(c).length}</span>
                         </button>
                       ))}
                     </div>
                   ) : (
                   <div className="kb-col-title">
-                    <h2>{col.name}</h2><span className="kb-count">{items.length}</span>
+                    <h2>{col.name}</h2><span className="kb-count plain"> - {items.length}</span>
                   </div>
                   )}
                   <button type="button" className="kb-add kb-expand" onClick={() => setExpanded(col.key)} title={`Expand ${col.name}`} aria-label={`Expand ${col.name} in a larger view`}><Icon name="maximize" /></button>
