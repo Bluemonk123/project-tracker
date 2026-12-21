@@ -2083,3 +2083,7 @@ a.ov-qt:hover { box-shadow: 0 2px 10px rgba(0,0,0,.06); }
 /* My page: running timers */
 .mp-clock { font: 700 12.5px/1 var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; padding: 5px 8px; border-radius: 6px; color: #fff; background: #1F9D55; flex: none; }
 .mp-clock.paused { background: #D97706; }
+.mp-btns { display: inline-flex; gap: 2px; flex: none; }
+.mp-btns .kb-tm-btn, .mp-start { width: 22px; height: 22px; }
+.mp-btns .kb-tm-btn svg, .mp-start svg { width: 11px; height: 11px; }
+.mp-start-gap { width: 22px; flex: none; }

@@ -232,10 +232,10 @@ r.get('/dashboard', (req, res) => {
                             WHERE wp.project_id IN (${ph}) ORDER BY j.created_at DESC, j.id DESC LIMIT 25`, ...ids) : [];
   // my running / paused work timers (running first), for "Running now"
   try { autoCutoff(); } catch { /* checked again elsewhere */ }
-  const timers = all(`SELECT t.*, wp.subject, p.identifier || '-' || wp.number AS wp_key, p.color AS project_color, p.name AS project_name
+  const timers = all(`SELECT t.*, wp.subject, wp.assignee_id, p.identifier || '-' || wp.number AS wp_key, p.color AS project_color, p.name AS project_name
                       FROM wp_timers t JOIN work_packages wp ON wp.id = t.wp_id JOIN projects p ON p.id = wp.project_id
                       WHERE t.user_id = ? AND t.state IN ('running','paused') ORDER BY t.state = 'running' DESC, t.id DESC LIMIT 20`, me)
-    .map(t => ({ ...timerView(t), wp_id: t.wp_id, wp_key: t.wp_key, subject: t.subject, project_color: t.project_color, project_name: t.project_name }));
+    .map(t => ({ ...timerView(t), wp_id: t.wp_id, assignee_id: t.assignee_id, wp_key: t.wp_key, subject: t.subject, project_color: t.project_color, project_name: t.project_name }));
   // my current sprint (the running sprint with most of my tasks, else the biggest running one) and my hours per day in it
   const istToday = istDay(Date.now());
   const running = all('SELECT * FROM sprints').filter(x => sprintState(x, istToday) === 'current');

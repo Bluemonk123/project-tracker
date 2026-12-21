@@ -34,7 +34,15 @@ export function ActivityItem({ a }) {
 }
 
 // My running and paused work timers, with live clocks, so it's easy to see what I'm working on.
-function RunningNow({ timers }) {
+function RunningNow({ timers, onChanged }) {
+  const { user, toast } = useApp();
+  const [busy, setBusy] = useState(null);
+  const act = async (t, action) => {
+    setBusy(t.id);
+    try { const r = await api.post(`/work-packages/${t.wp_id}/timer`, { action }); if (action === 'stop') toast(`${t.wp_key}: timer stopped, ${((r.timer?.seconds || 0) / 3600).toFixed(2)} h recorded`); onChanged?.(); }
+    catch (e) { toast(e.message, 'error'); }
+    setBusy(null);
+  };
   const [, tick] = useState(0);
   const anyRunning = timers.some(t => t.state === 'running');
   useEffect(() => { if (!anyRunning) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [anyRunning]);
@@ -53,6 +61,12 @@ function RunningNow({ timers }) {
                 <span className="xs muted">{t.project_name}{t.state === 'paused' ? (t.auto_paused_at ? ' · paused at the cut-off' : ' · paused') : ''}</span>
               </div>
               <span className={`mp-clock ${t.state}`}>{hms(liveSeconds(t))}</span>
+              <span className="mp-btns">
+                {t.state === 'running'
+                  ? <button type="button" className="kb-tm-btn pause" disabled={busy === t.id} onClick={() => act(t, 'pause')} title="Pause" aria-label={`Pause timer on ${t.wp_key}`}><Icon name="pause" size={14} /></button>
+                  : (!t.assignee_id || t.assignee_id === user.id) && <button type="button" className="kb-tm-btn play" disabled={busy === t.id} onClick={() => act(t, 'resume')} title="Resume" aria-label={`Resume timer on ${t.wp_key}`}><Icon name="play" size={14} /></button>}
+                <button type="button" className="kb-tm-btn stop" disabled={busy === t.id} onClick={() => act(t, 'stop')} title="Stop and record the hours" aria-label={`Stop timer on ${t.wp_key}`}><Icon name="stop" size={14} /></button>
+              </span>
             </li>
           ))}
         </ul>
@@ -100,7 +114,7 @@ function HoursPanel({ data }) {
 }
 
 export default function MyPage() {
-  const { user, projects, meta } = useApp();
+  const { user, projects, meta, toast } = useApp();
   const dueOn = meta?.due_dates !== false; // due dates can be switched off
   const { data, error, loading, reload } = useLoad(() => api.get('/dashboard'), []);
   const [modal, setModal] = useState(null);
@@ -152,6 +166,9 @@ export default function MyPage() {
                         <span className="xs muted"><TypeLabel name={w.type_name} color={w.type_color} />{'  '}{w.project_name}</span>
                       </div>
                       <span className="hide-sm"><StatusPill name={w.status_name} color={w.status_color} /></span>
+                      {!data.timers.some(x => x.wp_id === w.id)
+                        ? <button type="button" className="kb-tm-btn play mp-start" title="Start the timer" aria-label={`Start timer on ${w.key}`} onClick={async () => { try { await api.post(`/work-packages/${w.id}/timer`, { action: 'start' }); reload(); } catch (e) { toast(e.message, 'error'); } }}><Icon name="play" size={14} /></button>
+                        : <span className="mp-start-gap" title="Timer in Running now" />}
                       {dueOn && <span style={{ width: 110, textAlign: 'right' }}><Due date={w.due_date} /></span>}
                     </li>
                   ))}
@@ -179,7 +196,7 @@ export default function MyPage() {
         </div>
 
         <div className="stack" style={{ gap: 20 }}>
-          <RunningNow timers={data.timers} />
+          <RunningNow timers={data.timers} onChanged={reload} />
 
           <HoursPanel data={data} />
 
