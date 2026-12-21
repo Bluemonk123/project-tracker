@@ -125,9 +125,9 @@ export default function Overview() {
   const [projectIds, setProjectIds] = useState([]);
   const [teamId, setTeamId] = useState('teams');
   const [showAllTeam, setShowAllTeam] = useState(false);
-  const [range, setRange] = useState('7'); // heatmap days: 7 | 14 | sprint
+  const [gridSprint, setGridSprint] = useState(''); // hours grid: which running sprint ('' = the biggest)
   const pid = projectIds.join(',');
-  const { data, error, loading } = useLoad(() => api.get('/reports/overview' + qs({ project_id: pid || undefined, range })), [pid, range]);
+  const { data, error, loading } = useLoad(() => api.get('/reports/overview' + qs({ project_id: pid || undefined, sprint_id: gridSprint || undefined })), [pid, gridSprint]);
   const peopleRows = useMemo(() => {
     if (!data) return [];
     const byId = new Map(data.people.map(p => [p.id, p]));
@@ -148,6 +148,7 @@ export default function Overview() {
   if (error) return <div className="content"><ErrorBox error={error} /></div>;
   const { totals: t, columns, stages, sprints } = data;
   const projQ = pid ? `project_id=${pid}` : '';
+  const offSet = new Set(data.off_days || []);
   const stageCols = columns.filter(c => OPEN.includes(c.key));
   const stageMax = Math.max(1, ...data.projects.flatMap(p => stageCols.map(c => p.stages?.[c.key] || 0)));
   // Team members card: everyone in a team or with tasks / time, busiest today first
@@ -240,7 +241,13 @@ export default function Overview() {
       <section className="panel">
         <div className="panel-head">
           <h3>Projects <span className="xs muted">{data.projects.length}</span></h3>
-          <div className="actions"><RangeSwitch range={range} setRange={setRange} hasSprint={!!sprints.current.length} /></div>
+          <div className="actions">
+            {sprints.current.length > 1 ? (
+              <select value={gridSprint || data.grid_sprint?.id || ''} onChange={(e) => setGridSprint(e.target.value)} style={{ width: 'auto', height: 30, fontSize: 13 }} aria-label="Sprint for the hours grid">
+                {sprints.current.map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}
+              </select>
+            ) : data.grid_sprint ? <span className="small muted">{data.grid_sprint.code} · {data.grid_sprint.name}</span> : <span className="small muted">No sprint running: last 7 days</span>}
+          </div>
         </div>
         {!data.projects.length ? <Empty small>No projects.</Empty> : (<>
           <h4 className="ov-subhead hm-sub">Open tasks by stage <span className="xs muted">{openTotal} open</span></h4>
@@ -276,12 +283,12 @@ export default function Overview() {
             <table className="table ov-table hm-table">
               <thead><tr>
                 <th>Project</th><th style={{ minWidth: 150 }}>Estimate vs spent</th>
-                {data.days.map(d => <th key={d} className={`hm-h${d === data.today_ist ? ' today' : ''}`}>{dayLabel(d, data.today_ist)}</th>)}
+                {data.days.map(d => <th key={d} className={`hm-h${d === data.today_ist ? ' today' : ''}${offSet.has(d) ? ' off' : ''}`} title={offSet.has(d) ? 'Weekend / holiday (Working calendar)' : undefined}>{dayLabel(d, data.today_ist)}</th>)}
                 <th className="num">Total</th>
               </tr></thead>
               <tbody>
                 {data.projects.map(p => {
-                  const usual = Math.max(1, ...data.days.map(d => p.days?.[d] || 0)) * 0.6; // the project's busier days set "on target"
+                  const usual = Math.max(1, ...data.days.filter(d => !offSet.has(d)).map(d => p.days?.[d] || 0)) * 0.6; // the project's busier days set "on target"
                   const over = p.estimated && p.spent_all > p.estimated;
                   return (
                     <tr key={p.id}>
@@ -293,13 +300,13 @@ export default function Overview() {
                       </td>
                       <td><div className={`ov-spent compact${over ? ' over' : ''}`}><span className="ov-qbar"><i style={{ width: `${p.estimated ? Math.min(100, (p.spent_all / p.estimated) * 100) : 0}%` }} /></span>
                         <span className="xs">{fmtHours(p.spent_all)} of {fmtHours(p.estimated)}</span></div></td>
-                      {data.days.map(d => <td key={d} className="hm-td"><HeatCell h={p.days?.[d] || 0} cap={usual} today={d === data.today_ist} to={`/user-board?project=${p.id}&from=${d}&to=${d}&sprint_id=0`} /></td>)}
+                      {data.days.map(d => <td key={d} className="hm-td">{offSet.has(d) && !p.days?.[d] ? <span className="hm-c off" title="Weekend / holiday" /> : d > data.today_ist ? <span className="hm-c future" /> : <HeatCell h={p.days?.[d] || 0} cap={usual} today={d === data.today_ist} to={`/user-board?project=${p.id}&from=${d}&to=${d}&sprint_id=0`} />}</td>)}
                       <td className="num"><b>{fmtHours(p.total || 0)}</b></td>
                     </tr>
                   );
                 })}
                 <tr className="hm-total"><td colSpan={2}>All projects</td>
-                  {data.days.map(d => <td key={d} className="num">{Math.round(data.projects.reduce((a, p) => a + (p.days?.[d] || 0), 0) * 10) / 10}</td>)}
+                  {data.days.map(d => <td key={d} className="num">{(offSet.has(d) || d > data.today_ist) && !data.projects.some(p => p.days?.[d]) ? '' : Math.round(data.projects.reduce((a, p) => a + (p.days?.[d] || 0), 0) * 10) / 10}</td>)}
                   <td className="num"><b>{fmtHours(Math.round(data.projects.reduce((a, p) => a + (p.total || 0), 0) * 10) / 10)}</b></td></tr>
               </tbody>
             </table>

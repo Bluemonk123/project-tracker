@@ -133,16 +133,17 @@ r.get('/reports/overview', (req, res) => {
   const istToday = istDay(Date.now());
   const back = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - n); return x.toISOString().slice(0, 10); };
   // the heatmap's days: last 7 / 14 working days up to today, or the running sprint so far
-  const range = String(req.query.range || '7');
-  let days = [];
-  const sprintForRange = cur[0];
-  if (range === 'sprint' && sprintForRange) {
-    for (let d = sprintForRange.start_date; d <= istToday && d <= sprintForRange.end_date; d = back(d, -1)) if (isWorkingDay(d, cal, hol) || d === istToday) days.push(d);
+  // the hours grid shows one running sprint's days (start → end); weekends and holidays come back as off days
+  const range = 'sprint';
+  const pickId = Number(req.query.sprint_id) || null;
+  const sprintForRange = (pickId && cur.find(x => x.id === pickId)) || [...cur].sort((a, b) => b.total - a.total)[0] || null;
+  let days = []; const offDays = [];
+  if (sprintForRange) {
+    for (let d = sprintForRange.start_date; d <= sprintForRange.end_date; d = back(d, -1)) { days.push(d); if (!isWorkingDay(d, cal, hol)) offDays.push(d); }
   } else {
-    const want = range === '14' ? 14 : 7;
-    for (let d = istToday, guard = 0; days.length < want && guard < 60; d = back(d, 1), guard++) if (isWorkingDay(d, cal, hol) || d === istToday) days.unshift(d);
+    for (let d = istToday, guard = 0; days.length < 7 && guard < 30; d = back(d, 1), guard++) { days.unshift(d); if (!isWorkingDay(d, cal, hol)) offDays.push(d); }
   }
-  const from = days[0] || istToday;
+  const from = days[0] || istToday; const to = days[days.length - 1] || istToday;
   // running timers: their stretch so far counts for today
   const running = all(`SELECT t.*, u.name AS user_name, wp.subject, p.identifier || '-' || wp.number AS wp_key FROM wp_timers t
                        JOIN users u ON u.id = t.user_id JOIN work_packages wp ON wp.id = t.wp_id JOIN projects p ON p.id = wp.project_id
@@ -151,7 +152,7 @@ r.get('/reports/overview', (req, res) => {
   const r1 = (h) => Math.round(h * 10) / 10;
   const userDay = new Map(); const projDay = new Map();
   const add = (m, k, d, h) => { if (!m.has(k)) m.set(k, {}); m.get(k)[d] = (m.get(k)[d] || 0) + h; };
-  for (const x of all(`SELECT user_id, project_id, spent_on, SUM(hours) AS h FROM time_entries WHERE project_id IN (${ph}) AND spent_on BETWEEN ? AND ? GROUP BY user_id, project_id, spent_on`, ...ids, from, istToday)) {
+  for (const x of all(`SELECT user_id, project_id, spent_on, SUM(hours) AS h FROM time_entries WHERE project_id IN (${ph}) AND spent_on BETWEEN ? AND ? GROUP BY user_id, project_id, spent_on`, ...ids, from, to)) {
     add(userDay, x.user_id, x.spent_on, x.h); add(projDay, x.project_id, x.spent_on, x.h);
   }
   for (const t of running) { add(userDay, t.user_id, istToday, runH(t)); add(projDay, t.project_id, istToday, runH(t)); }
@@ -193,7 +194,7 @@ r.get('/reports/overview', (req, res) => {
   totals.week_hours = r1(weekHours); totals.week_capacity = r1(weekCap);
   totals.in_progress = all30.stages.develop || 0; totals.testing = all30.stages.testing || 0;
   const working = running.map(t => ({ user_id: t.user_id, user_name: t.user_name, wp_id: t.wp_id, wp_key: t.wp_key, subject: t.subject }));
-  res.json({ columns, totals, stages: all30.stages, types, sprints, projects, people: peopleOut, teams, today, days, today_ist: istToday, range, working });
+  res.json({ columns, totals, stages: all30.stages, types, sprints, projects, people: peopleOut, teams, today, days, off_days: offDays, today_ist: istToday, range, grid_sprint: sprintForRange ? { id: sprintForRange.id, code: sprintForRange.code, name: sprintForRange.name } : null, working });
 });
 
 export default r;
