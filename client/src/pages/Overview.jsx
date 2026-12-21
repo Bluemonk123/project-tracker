@@ -194,8 +194,8 @@ export default function Overview() {
             </div>
             <h4 className="ov-subhead">Open tasks by type</h4>
             <div className="ov-types">
-              {data.types.map(x => (
-                <Link key={x.id} to={`/work-packages?type_id=${x.id}${projQ ? `&${projQ}` : ''}`} className="ov-type" style={{ '--tc': x.color }}>
+              {[...data.types].sort((a, b) => (a.name.toLowerCase() === 'task') - (b.name.toLowerCase() === 'task')).map(x => (
+                <Link key={x.id} to={`/work-packages?type_id=${x.id}${projQ ? `&${projQ}` : ''}`} className={`ov-type${x.name.toLowerCase() === 'task' ? ' ov-type-task' : ''}`} style={{ '--tc': x.color }}>
                   <span title={x.name}>{TYPE_SHORT[x.name.toLowerCase()] || x.name}</span><b>{x.n}</b><small>{typesTotal ? Math.round((x.n / typesTotal) * 100) : 0}%</small>
                 </Link>
               ))}

@@ -2012,3 +2012,6 @@ a.ov-stage-row:hover { background: var(--sunken); }
 .kb-col-head .kb-add, .kb-col-head .kb-expand { width: 24px; height: 24px; border-radius: 5px; }
 .kb-col-head .kb-add svg, .kb-col-head .kb-expand svg { width: 14px; height: 14px; }
 .kb-col-head .kb-expand + .kb-add { margin-left: -2px; }
+/* Open tasks by type: the short pills on one row, Task on its own row below */
+.ov-types { display: flex; flex-wrap: wrap; }
+.ov-types .ov-type-task { order: 99; margin-right: 100%; }
