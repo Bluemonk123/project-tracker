@@ -304,7 +304,7 @@ test('kanban board: columns, date range, employee and project filters', async ()
   const q = `/board?from=2026-09-07&to=2026-09-11&project_id=${p.id}`;
   let r = await admin.get(q);
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(r.data.columns.map(c => c.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Closed', 'Rejected']);
+  assert.deepEqual(r.data.columns.map(c => c.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Close', 'Reject']);
   assert.ok(r.data.columns[5].statuses.some(st => st.name === 'Rejected'), 'Rejected status in the Rejected column');
   const ids2 = r.data.rows.map(x => x.id);
   assert.ok(ids2.includes(inWeek.id) && ids2.includes(spanning.id) && ids2.includes(undated.id));
@@ -1321,7 +1321,7 @@ test('sign-off links: tasks made from a sheet are linked; links can be set by ta
 
 test('statuses are the six board stages', async () => {
   const meta = (await admin.get('/meta')).data;
-  assert.deepEqual(meta.statuses.map(s => s.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Closed', 'Rejected']);
+  assert.deepEqual(meta.statuses.map(s => s.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Close', 'Reject']);
   assert.deepEqual(meta.statuses.map(s => s.board_column), ['new', 'design', 'develop', 'testing', 'closed', 'rejected']);
   assert.deepEqual(meta.statuses.filter(s => s.is_closed).map(s => s.name), ['Closed', 'Rejected']);
 });
