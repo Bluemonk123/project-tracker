@@ -1321,7 +1321,7 @@ test('sign-off links: tasks made from a sheet are linked; links can be set by ta
 
 test('statuses are the six board stages', async () => {
   const meta = (await admin.get('/meta')).data;
-  assert.deepEqual(meta.statuses.map(s => s.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Close', 'Reject']);
+  assert.deepEqual(meta.statuses.map(s => s.name), ['New', 'Picked', 'In-Progress', 'Testing', 'Closed', 'Rejected']);
   assert.deepEqual(meta.statuses.map(s => s.board_column), ['new', 'design', 'develop', 'testing', 'closed', 'rejected']);
   assert.deepEqual(meta.statuses.filter(s => s.is_closed).map(s => s.name), ['Closed', 'Rejected']);
 });
