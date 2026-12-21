@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
-import { Loading, ErrorBox, Empty, ProjectStatus, Person } from '../components/ui.jsx';
+import { Loading, ErrorBox, Empty, ProjectStatus, Person, Avatar } from '../components/ui.jsx';
 import Icon from '../components/Icon.jsx';
 import { KeyPeopleStrip, KeyPeopleLegend } from '../components/KeyPeople.jsx';
 import { fmtDate, fmtHours } from '../lib/format.js';
@@ -87,6 +87,11 @@ function SprintCard({ s, columns, current }) {
           </div>
         </div>
       )}
+      {current && (() => { const est = s.estimated || 0; const over = est && s.spent > est; return (
+        <div className={`ov-spent${over ? ' over' : ''}`}>
+          <span>Spent <b>{fmtHours(s.spent || 0)}</b>{est ? <> of {fmtHours(est)} estimated · {over ? `over by ${fmtHours(Math.round((s.spent - est) * 10) / 10)}` : `${Math.round((s.spent / est) * 100)}%`}</> : ' · no estimates'}</span>
+          <span className="ov-qbar"><i style={{ width: `${est ? Math.min(100, (s.spent / est) * 100) : 0}%` }} /></span>
+        </div>); })()}
       <StageBar stages={s.stages} columns={columns} keys={['new', 'design', 'develop', 'testing', 'closed', 'rejected']} height={10} />
       <div className="ov-sprint-foot">
         {columns.map(c => (s.stages[c.key] ? <span key={c.key} className="ov-chip"><i style={{ background: c.color }} />{c.name} <b>{s.stages[c.key]}</b></span> : null))}
@@ -99,6 +104,24 @@ function SprintCard({ s, columns, current }) {
   );
 }
 
+// heatmap cell: hours on a day, coloured against the person's daily capacity (or a project's usual day)
+const dayLabel = (d, today) => (d === today ? 'Today' : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }));
+function HeatCell({ h, cap, leave, today, to }) {
+  const cls = leave >= 1 && !h ? 'lv' : !h ? 'z' : h > cap * 1.1 ? 'ov' : h >= cap * 0.85 ? 'ok' : 'u';
+  const body = <span className={`hm-c ${cls}${today ? ' today' : ''}`} title={leave ? `${leave === 1 ? 'Leave' : 'Half-day leave'}${h ? ` · ${h} h` : ''}` : `${h} h`}>{cls === 'lv' ? 'Leave' : h ? h : '0'}</span>;
+  return to ? <Link to={to} className="hm-link">{body}</Link> : body;
+}
+function RangeSwitch({ range, setRange, hasSprint }) {
+  return (
+    <div className="hm-range" role="tablist" aria-label="Days shown">
+      {[['7', 'Last 7 working days'], ['14', '14 days'], ...(hasSprint ? [['sprint', 'This sprint']] : [])].map(([k, l]) => (
+        <button key={k} type="button" role="tab" aria-selected={range === k} className={range === k ? 'on' : ''} onClick={() => setRange(k)}>{l}</button>
+      ))}
+    </div>
+  );
+}
+const HM_LEGEND = <div className="hm-legend"><span><i className="z" />no time</span><span><i className="u" />under daily capacity</span><span><i className="ok" />on target</span><span><i className="ov" />over capacity</span><span><i className="lv" />leave</span><span><i className="run" />timer running now</span><span>· click a cell for that day's work</span></div>;
+
 // short names for the type pills
 const TYPE_SHORT = { feature: 'Fea', requirement: 'Req', enhancement: 'Enh', bug: 'Bug', milestone: 'Mil' };
 
@@ -108,8 +131,9 @@ export default function Overview() {
   const [projectIds, setProjectIds] = useState([]);
   const [teamId, setTeamId] = useState('teams');
   const [tab, setTab] = useState('team'); // Team members | Projects
+  const [range, setRange] = useState('7'); // heatmap days: 7 | 14 | sprint
   const pid = projectIds.join(',');
-  const { data, error, loading } = useLoad(() => api.get('/reports/overview' + qs({ project_id: pid || undefined })), [pid]);
+  const { data, error, loading } = useLoad(() => api.get('/reports/overview' + qs({ project_id: pid || undefined, range })), [pid, range]);
   const peopleRows = useMemo(() => {
     if (!data) return [];
     const byId = new Map(data.people.map(p => [p.id, p]));
@@ -130,6 +154,7 @@ export default function Overview() {
   if (error) return <div className="content"><ErrorBox error={error} /></div>;
   const { totals: t, columns, stages, sprints } = data;
   const projQ = pid ? `project_id=${pid}` : '';
+  const uniquePeople = [...new Map(peopleRows.flatMap(g => g.rows).map(r => [r.id, r])).values()]; // a person in two teams counts once in totals
   const openTotal = OPEN.reduce((a, k) => a + (stages[k] || 0), 0);
   const sprintPct = t.sprint_total ? Math.round((t.sprint_done / t.sprint_total) * 100) : 0;
   const typesTotal = data.types.reduce((a, x) => a + x.n, 0);
@@ -141,15 +166,31 @@ export default function Overview() {
         <div className="ov-filter"><ProjectMultiSelect value={projectIds} onChange={setProjectIds} /></div>
       </div>
 
-      <div className="figures ov-figures figures-grad">
-        <Link className="figure" to="/projects"><div className="n">{t.projects}</div><div className="l">Active projects</div><Icon name="folder" className="fig-ico" /></Link>
-        <div className={`figure${t.at_risk || t.off_track ? ' signal' : ''}`}><div className="n">{t.at_risk}<span className="ov-sub"> / {t.off_track}</span></div><div className="l">At risk / off track</div><Icon name="alert" className="fig-ico" /></div>
-        <Link className="figure" to={`/work-packages?${projQ}`}><div className="n">{t.open}</div><div className="l">Open tasks</div><Icon name="list" className="fig-ico" /></Link>
-        {dueOn && <Link className={`figure${t.overdue ? ' danger' : ''}`} to={`/work-packages?overdue=1${projQ ? `&${projQ}` : ''}`}><div className="n">{t.overdue}</div><div className="l">Overdue</div><Icon name="clock" className="fig-ico" /></Link>}
-        <Link className="figure" to={`/sprint-planning${pid ? `?project_id=${pid}` : ''}`}><div className="n">{t.unpicked}</div><div className="l">Not in a sprint</div><Icon name="inbox" className="fig-ico" /></Link>
-        <Link className="figure" to="/board"><div className="n">{t.sprints_running}<span className="ov-sub"> · {sprintPct}% done</span></div><div className="l">Running sprints</div><Icon name="flag" className="fig-ico" /></Link>
-        <div className="figure"><div className="n">{t.closed_30}</div><div className="l">Closed in 30 days</div><Icon name="checkSquare" className="fig-ico" /></div>
-        <Link className="figure" to="/time"><div className="n">{fmtHours(t.hours_month)}</div><div className="l">Logged this month</div><Icon name="activity" className="fig-ico" /></Link>
+      {/* four questions a manager asks every day */}
+      <div className="ov-q">
+        {(() => {
+          const sp = sprints.current[0]; const pct = sp?.total ? Math.round((sp.done / sp.total) * 100) : 0;
+          return (
+            <Link className="ov-qt" style={{ '--c': '#D97706' }} to={sp ? `/board?sprint=${sp.id}` : '/sprint-planning'}>
+              <span className="q">How is the sprint going?</span>
+              {sp ? <><b>{pct}% done</b><span className="s">{sp.code} {sp.name} · {sp.done} of {sp.total} tasks · {sp.days_left <= 0 ? 'last day' : `${sp.days_left + 1} days left`}</span>
+                <span className="ov-qbar"><i style={{ width: `${pct}%` }} /></span></> : <><b>—</b><span className="s">No sprint is running</span></>}
+            </Link>
+          );
+        })()}
+        <Link className="ov-qt" style={{ '--c': '#3E63DD' }} to={`/work-packages?${projQ}`}>
+          <span className="q">How much work is open?</span><b>{t.open} tasks</b>
+          <span className="s">{t.in_progress} in progress · {t.testing} in testing{t.unpicked ? <> · <span className="danger-text">{t.unpicked} not in a sprint</span></> : null}</span>
+        </Link>
+        <Link className="ov-qt" style={{ '--c': '#1F9D55' }} to="/user-board">
+          <span className="q">How much did the team work?</span><b>{fmtHours(t.week_hours)}</b>
+          <span className="s">this week{t.week_capacity ? ` · ${Math.round((t.week_hours / t.week_capacity) * 100)}% of capacity (${fmtHours(t.week_capacity)})` : ''}</span>
+          <span className="ov-qbar"><i style={{ width: `${t.week_capacity ? Math.min(100, (t.week_hours / t.week_capacity) * 100) : 0}%` }} /></span>
+        </Link>
+        <div className="ov-qt" style={{ '--c': '#7C3AED' }}>
+          <span className="q">Who is working right now?</span><b>{data.working.length ? `${new Set(data.working.map(w => w.user_id)).size} ${new Set(data.working.map(w => w.user_id)).size === 1 ? 'person' : 'people'}` : 'Nobody'}</b>
+          <span className="s ov-working">{data.working.length ? data.working.slice(0, 4).map(w => <Link key={`${w.user_id}-${w.wp_id}`} to={`/wp/${w.wp_id}`} title={`${w.user_name} · ${w.wp_key} ${w.subject}`}><Avatar id={w.user_id} name={w.user_name} /></Link>) : 'no timer running'}{data.working.length > 4 && <span className="xs muted">+{data.working.length - 4}</span>}</span>
+        </div>
       </div>
 
       <div className="ov-grid">
@@ -187,7 +228,7 @@ export default function Overview() {
                 );
               })}
               <div className="ov-stage-row static">
-                <span className="ov-stage-name"><i style={{ background: '#7D8796' }} />Closed (30 days)</span>
+                <span className="ov-stage-name"><i style={{ background: "#7D8796" }} />Close (30 days)</span>
                 <div className="ov-stage-bar"><span style={{ width: `${openTotal ? Math.min(100, (t.closed_30 / Math.max(openTotal, t.closed_30)) * 100) : 100}%`, background: '#7D8796' }} /></div>
                 <b className="num">{t.closed_30}</b>
               </div>
@@ -212,6 +253,7 @@ export default function Overview() {
             <button type="button" role="tab" aria-selected={tab === 'projects'} className={tab === 'projects' ? 'active' : ''} onClick={() => setTab('projects')}>Projects <span className="xs muted">{data.projects.length}</span></button>
           </div>
           <div className="actions">
+            <RangeSwitch range={range} setRange={setRange} hasSprint={!!sprints.current.length} />
             <select value={teamId} onChange={(e) => setTeamId(e.target.value)} style={{ width: 'auto', height: 30, fontSize: 13 }} aria-label="Team">
               <option value="teams">By team</option><option value="all">Everyone with tasks</option>
               {data.teams.map(t2 => <option key={t2.id} value={t2.id}>{t2.name}</option>)}
@@ -219,33 +261,34 @@ export default function Overview() {
           </div>
         </div>
         <div className="table-wrap">
-          <table className="table ov-table">
+          <table className="table ov-table hm-table">
             <thead><tr>
-              <th>Person</th><th style={{ minWidth: 190 }}>Open tasks by stage</th><th className="num">In sprint</th>{dueOn && <><th className="num">Overdue</th>
-              <th className="num">Due in 7 days</th></>}<th className="num hide-sm">Closed 30d</th><th className="num hide-sm">Projects</th>
-              <th className="num hide-sm">Remaining est.</th><th className="num">Logged this week</th>
+              <th>Person</th><th style={{ minWidth: 140 }}>Open tasks</th>
+              {data.days.map(d => <th key={d} className={`hm-h${d === data.today_ist ? ' today' : ''}`}>{dayLabel(d, data.today_ist)}</th>)}
+              <th className="num">Total</th>
             </tr></thead>
             <tbody>
               {peopleRows.map((g, gi) => [
-                g.title && <tr key={`g${gi}`} className="ov-group"><td colSpan={9}>{g.title} <span className="xs muted">{g.rows.length} people</span></td></tr>,
+                g.title && <tr key={`g${gi}`} className="ov-group"><td colSpan={data.days.length + 3}>{g.title} <span className="xs muted">{g.rows.length} people</span></td></tr>,
                 ...g.rows.map(r => (
                   <tr key={`${gi}-${r.id}`}>
-                    <td><Person id={r.id} name={r.name} />{r.id === g.lead && <span className="tag" style={{ marginLeft: 6 }}>Lead</span>}<div className="xs muted" style={{ paddingLeft: 29 }}>{r.job_title}</div></td>
+                    <td><Person id={r.id} name={r.name} />{r.running && <i className="hm-run" title="Timer running now" />}{r.id === g.lead && <span className="tag" style={{ marginLeft: 6 }}>Lead</span>}<div className="xs muted" style={{ paddingLeft: 29 }}>{r.job_title}</div></td>
                     <td><Link to={`/board?sprint=all&member=${r.id}`} className="ov-cell-link"><StageBar stages={{ new: r.s_new, design: r.s_design, develop: r.s_develop, testing: r.s_testing }} columns={columns} showTotal /></Link></td>
-                    <td className="num">{r.in_sprint || 0}</td>
-                    {dueOn && <><td className={`num${r.overdue ? ' danger-text' : ''}`}><b>{r.overdue || 0}</b></td>
-                    <td className="num">{r.due_week || 0}</td></>}
-                    <td className="num hide-sm">{r.closed_30 || 0}</td>
-                    <td className="num hide-sm">{r.projects || 0}</td>
-                    <td className="num hide-sm">{fmtHours(r.remaining_hours || 0)}</td>
-                    <td className="num">{fmtHours(r.hours_week)}</td>
+                    {data.days.map(d => <td key={d} className="hm-td"><HeatCell h={r.days?.[d] || 0} cap={r.capacity || 8} leave={r.leave?.[d] || 0} today={d === data.today_ist} to={`/user-board?member=${r.id}&from=${d}&to=${d}&sprint_id=0&open=1`} /></td>)}
+                    <td className="num"><b>{fmtHours(r.total || 0)}</b></td>
                   </tr>
                 )),
               ])}
-              {!peopleRows.some(g => g.rows.length) && <tr><td colSpan={9}><Empty small>No team members to show. Add people on the Teams page.</Empty></td></tr>}
+              {peopleRows.some(g => g.rows.length) && (
+                <tr className="hm-total"><td colSpan={2}>Team total</td>
+                  {data.days.map(d => <td key={d} className="num">{Math.round(uniquePeople.reduce((a, r) => a + (r.days?.[d] || 0), 0) * 10) / 10}</td>)}
+                  <td className="num"><b>{fmtHours(Math.round(uniquePeople.reduce((a, r) => a + (r.total || 0), 0) * 10) / 10)}</b></td></tr>
+              )}
+              {!peopleRows.some(g => g.rows.length) && <tr><td colSpan={data.days.length + 3}><Empty small>No team members to show. Add people on the Teams page.</Empty></td></tr>}
             </tbody>
           </table>
         </div>
+        {HM_LEGEND}
       </section>}
 
       {tab === 'projects' && <section className="panel">
@@ -254,39 +297,43 @@ export default function Overview() {
             <button type="button" role="tab" aria-selected={tab === 'team'} className={tab === 'team' ? 'active' : ''} onClick={() => setTab('team')}>Team members</button>
             <button type="button" role="tab" aria-selected={tab === 'projects'} className={tab === 'projects' ? 'active' : ''} onClick={() => setTab('projects')}>Projects <span className="xs muted">{data.projects.length}</span></button>
           </div>
-          <div className="actions ov-legend">{columns.filter(c => OPEN.includes(c.key)).map(c => <span key={c.key}><i style={{ background: c.color }} />{c.name}</span>)}<KeyPeopleLegend /></div>
+          <div className="actions"><RangeSwitch range={range} setRange={setRange} hasSprint={!!sprints.current.length} /></div>
         </div>
-        {!data.projects.length ? <Empty small>No projects.</Empty> : (
+        {!data.projects.length ? <Empty small>No projects.</Empty> : (<>
           <div className="table-wrap">
-            <table className="table ov-table">
+            <table className="table ov-table hm-table">
               <thead><tr>
-                <th>Project</th><th>Status</th><th className="hide-sm">Key people</th><th style={{ minWidth: 190 }}>Open tasks by stage</th>
-                {dueOn && <th className="num">Overdue</th>}<th className="num">In sprint</th><th className="num">Not in sprint</th><th className="num hide-sm">Closed 30d</th>
-                <th className="hide-sm">Running sprint</th>
+                <th>Project</th><th style={{ minWidth: 150 }}>Estimate vs spent</th>
+                {data.days.map(d => <th key={d} className={`hm-h${d === data.today_ist ? ' today' : ''}`}>{dayLabel(d, data.today_ist)}</th>)}
+                <th className="num">Total</th>
               </tr></thead>
               <tbody>
-                {data.projects.map(p => (
-                  <tr key={p.id}>
-                    <td>
-                      <Link to={`/projects/${p.identifier}`} style={{ color: 'var(--ink)', fontWeight: 560 }} className="row">
-                        <span className="key" style={{ '--pc': p.color }}>{p.identifier}</span><span className="ellipsis">{p.name}</span>
-                      </Link>
-                      <div className="xs muted ellipsis" style={{ maxWidth: 280 }} title={p.status_explanation || ''}>{p.status_explanation || (p.manager_name ? `Manager: ${p.manager_name}` : '')}</div>
-                    </td>
-                    <td><ProjectStatus status={p.status} /></td>
-                    <td className="hide-sm"><KeyPeopleStrip positions={p.positions} /></td>
-                    <td><Link to={`/board?sprint=all&project=${p.id}`} className="ov-cell-link"><StageBar stages={p.stages} columns={columns} showTotal /></Link></td>
-                    {dueOn && <td className={`num${p.overdue ? ' danger-text' : ''}`}><b>{p.overdue}</b></td>}
-                    <td className="num">{p.in_sprint}</td>
-                    <td className="num"><Link to={`/sprint-planning?project_id=${p.id}`}>{p.unpicked}</Link></td>
-                    <td className="num hide-sm">{p.closed_30}</td>
-                    <td className="hide-sm small">{p.current_sprints.length ? p.current_sprints.map(s => <Link key={s.id} to={`/board?sprint=${s.id}`} className="ov-sprint-tag" title={s.name}><span className="sp-code">SPR-{s.id}</span></Link>) : <span className="muted">—</span>}</td>
-                  </tr>
-                ))}
+                {data.projects.map(p => {
+                  const usual = Math.max(1, ...data.days.map(d => p.days?.[d] || 0)) * 0.6; // the project's busier days set "on target"
+                  const over = p.estimated && p.spent_all > p.estimated;
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        <Link to={`/projects/${p.identifier}`} style={{ color: 'var(--ink)', fontWeight: 560 }} className="row">
+                          <span className="key" style={{ '--pc': p.color }}>{p.identifier}</span><span className="ellipsis">{p.name}</span>
+                        </Link>
+                        <div className="xs muted"><ProjectStatus status={p.status} /></div>
+                      </td>
+                      <td><div className={`ov-spent compact${over ? ' over' : ''}`}><span className="ov-qbar"><i style={{ width: `${p.estimated ? Math.min(100, (p.spent_all / p.estimated) * 100) : 0}%` }} /></span>
+                        <span className="xs">{fmtHours(p.spent_all)} of {fmtHours(p.estimated)}</span></div></td>
+                      {data.days.map(d => <td key={d} className="hm-td"><HeatCell h={p.days?.[d] || 0} cap={usual} today={d === data.today_ist} to={`/user-board?project=${p.id}&from=${d}&to=${d}&sprint_id=0`} /></td>)}
+                      <td className="num"><b>{fmtHours(p.total || 0)}</b></td>
+                    </tr>
+                  );
+                })}
+                <tr className="hm-total"><td colSpan={2}>All projects</td>
+                  {data.days.map(d => <td key={d} className="num">{Math.round(data.projects.reduce((a, p) => a + (p.days?.[d] || 0), 0) * 10) / 10}</td>)}
+                  <td className="num"><b>{fmtHours(Math.round(data.projects.reduce((a, p) => a + (p.total || 0), 0) * 10) / 10)}</b></td></tr>
               </tbody>
             </table>
           </div>
-        )}
+          <div className="hm-legend"><span>Cell colour: that day's hours compared with the project's busier days</span><span>· click a cell for the time logged that day</span></div>
+        </>)}
       </section>}
     </div>
   );

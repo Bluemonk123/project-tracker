@@ -107,12 +107,14 @@ export default function UserBoard() {
   const { toast } = useApp();
   const today = shift(0);
   // dates and sprint: empty = let the server choose (it opens on the running Internal sprint and its dates)
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [sprintId, setSprintId] = useState(''); // '' = default sprint, '0' = all sprints, else a sprint id
-  const [work, setWork] = useState(null); // { user: id | null, filter: 'all' | 'assigned' | 'closed' | 'pending' } — the Work and hours window
+  // a link (e.g. a Manager overview heatmap cell) can open the board on a person and day: ?member=&from=&to=&sprint_id=0&open=1
+  const url = new URLSearchParams(window.location.search);
+  const [from, setFrom] = useState(url.get('from') || '');
+  const [to, setTo] = useState(url.get('to') || '');
+  const [sprintId, setSprintId] = useState(url.get('sprint_id') || ''); // '' = default sprint, '0' = all sprints, else a sprint id
+  const [work, setWork] = useState(url.get('open') && url.get('member') ? { user: Number(url.get('member')), filter: 'all' } : null); // { user: id | null, filter: 'all' | 'assigned' | 'closed' | 'pending' } — the Work and hours window
   // the Sprint Board's filters
-  const [f, setFAll] = useState({ requester: '', member: '', project: '', type: '', location: '' });
+  const [f, setFAll] = useState({ requester: '', member: url.get('member') || '', project: url.get('project') || '', type: '', location: '' });
   const setF = (patch) => setFAll(x => ({ ...x, ...patch }));
   const { meta } = useApp();
   const query = { sprint_id: sprintId, from, to: from ? (to || from) : '', requester: f.requester, member: f.member, project_id: f.project, type_id: f.type, location: f.location };
