@@ -100,7 +100,7 @@ function SprintCard({ s, columns, current }) {
 }
 
 // short names for the type pills
-const TYPE_SHORT = { feature: 'Fea', requirement: 'Req', enhancement: 'Enh', bug: 'Bug' };
+const TYPE_SHORT = { feature: 'Fea', requirement: 'Req', enhancement: 'Enh', bug: 'Bug', milestone: 'Mil' };
 
 export default function Overview() {
   const { can, meta } = useApp();
