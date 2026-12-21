@@ -75,6 +75,22 @@ function RunningNow({ timers, onChanged }) {
   );
 }
 
+// Weekly spent with a This week / Last week switch
+function WeeklyTile({ thisWeek, lastWeek }) {
+  const [w, setW] = useState('this');
+  return (
+    <div className="figure">
+      <div className="n">{fmtHours(Math.round((w === 'this' ? thisWeek : lastWeek) * 100) / 100)}</div>
+      <div className="l">Weekly spent</div>
+      <div className="fig-switch" role="tablist" aria-label="Week">
+        <button type="button" role="tab" aria-selected={w === 'this'} className={w === 'this' ? 'on' : ''} onClick={() => setW('this')}>This week</button>
+        <button type="button" role="tab" aria-selected={w === 'last'} className={w === 'last' ? 'on' : ''} onClick={() => setW('last')}>Last week</button>
+      </div>
+      <Icon name="activity" className="fig-ico" />
+    </div>
+  );
+}
+
 // My hours per day: this week, or across the current sprint
 function HoursPanel({ data }) {
   const [view, setView] = useState('week');
@@ -142,12 +158,11 @@ export default function MyPage() {
         </div>
       </div>
 
-      <div className="figures figures-grad">
-        <Link className="figure" to="/work-packages?assignee_id=me"><div className="n">{data.counts.open}</div><div className="l">Open and assigned to me</div><Icon name="list" className="fig-ico" /></Link>
-        {dueOn && <><Link className={`figure${data.counts.overdue ? ' danger' : ''}`} to="/work-packages?assignee_id=me&overdue=1"><div className="n">{data.counts.overdue}</div><div className="l">Overdue</div><Icon name="alert" className="fig-ico" /></Link>
-        <div className={`figure${data.counts.dueToday ? ' signal' : ''}`}><div className="n">{data.counts.dueToday}</div><div className="l">Due today</div><Icon name="calendar" className="fig-ico" /></div>
-        <div className="figure"><div className="n">{data.counts.dueWeek}</div><div className="l">Due in the next 7 days</div><Icon name="clock" className="fig-ico" /></div></>}
-        <Link className="figure" to="/time"><div className="n">{fmtHours(weekTotal)}</div><div className="l">Logged this week</div><Icon name="activity" className="fig-ico" /></Link>
+      <div className="figures figures-grad mp-figs">
+        <Link className="figure" to="/work-packages?assignee_id=me"><div className="n">{data.counts.open}</div><div className="l">Total assigned to me</div><div className="fig-sub">open, in a sprint or not</div><Icon name="list" className="fig-ico" /></Link>
+        <Link className="figure" to={data.sprint ? `/board?sprint=${data.sprint.id}&member=me` : '/board'}><div className="n">{data.sprint ? data.sprint.my_tasks.n : 0}{data.sprint && <span className="ov-sub"> · {data.sprint.my_tasks.done || 0} done</span>}</div><div className="l">Current sprint tasks</div><div className="fig-sub">{data.sprint ? `${data.sprint.code} ${data.sprint.name}` : 'No sprint is running'}</div><Icon name="flag" className="fig-ico" /></Link>
+        <div className="figure"><div className="n">{fmtHours(data.sprint?.my_spent || 0)}</div><div className="l">Sprint spent</div><div className="fig-sub">your hours on this sprint's tasks</div><Icon name="clock" className="fig-ico" /></div>
+        <WeeklyTile thisWeek={weekTotal} lastWeek={data.last_week_hours || 0} />
       </div>
 
       <div className="split">

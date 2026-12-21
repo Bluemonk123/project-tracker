@@ -244,10 +244,14 @@ r.get('/dashboard', (req, res) => {
     const score = (x) => get('SELECT COUNT(*) AS n FROM work_packages WHERE sprint_id = ? AND assignee_id = ?', x.id, me).n * 10000 + get('SELECT COUNT(*) AS n FROM work_packages WHERE sprint_id = ?', x.id).n;
     const sp = running.sort((a, b) => score(b) - score(a))[0];
     sprint = { id: sp.id, code: `SPR-${sp.id}`, name: sp.name, start_date: sp.start_date, end_date: sp.end_date,
-      hours: all(`SELECT spent_on, ROUND(SUM(hours), 2) AS hours FROM time_entries WHERE user_id = ? AND spent_on BETWEEN ? AND ? GROUP BY spent_on ORDER BY spent_on`, me, sp.start_date, istToday) };
+      hours: all(`SELECT spent_on, ROUND(SUM(hours), 2) AS hours FROM time_entries WHERE user_id = ? AND spent_on BETWEEN ? AND ? GROUP BY spent_on ORDER BY spent_on`, me, sp.start_date, istToday),
+      // my tasks in this sprint, and my hours on them
+      my_tasks: get(`SELECT COUNT(*) AS n, SUM(CASE WHEN s.is_closed = 1 THEN 1 ELSE 0 END) AS done FROM work_packages wp JOIN statuses s ON s.id = wp.status_id WHERE wp.sprint_id = ? AND wp.assignee_id = ?`, sp.id, me),
+      my_spent: get(`SELECT ROUND(COALESCE(SUM(te.hours), 0), 2) AS h FROM time_entries te JOIN work_packages wp ON wp.id = te.wp_id WHERE wp.sprint_id = ? AND te.user_id = ?`, sp.id, me).h };
   }
+  const lastWeek = get(`SELECT ROUND(COALESCE(SUM(hours), 0), 2) AS h FROM time_entries WHERE user_id = ? AND spent_on >= date(?, '-7 day') AND spent_on < ?`, me, ws, ws).h;
   res.json({
-    today, weekStart: ws, myWork, accountable, meetings, hours, activity, timers, sprint, today_ist: istToday,
+    today, weekStart: ws, myWork, accountable, meetings, hours, activity, timers, sprint, today_ist: istToday, last_week_hours: lastWeek,
     counts: {
       open: myWork.length,
       overdue: myWork.filter(w => w.due_date && w.due_date < today).length,
