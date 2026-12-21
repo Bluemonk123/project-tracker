@@ -8,6 +8,8 @@ import { need, can, fail, visibleProjectIds } from '../access.js';
 import { requireText, intOrNull, notify, mentionedUserIds, todayISO, subscribe } from '../util.js';
 import { resolveProject, projectStats } from './projects.js';
 import { positionsFor } from '../positions.js';
+import { timerView, autoCutoff, istDay } from '../timers.js';
+import { sprintState } from '../sprints.js';
 
 const r = Router();
 
@@ -228,8 +230,24 @@ r.get('/dashboard', (req, res) => {
                               p.identifier || '-' || wp.number AS key, p.color AS project_color
                             FROM journals j JOIN work_packages wp ON wp.id = j.wp_id JOIN projects p ON p.id = wp.project_id LEFT JOIN users u ON u.id = j.user_id
                             WHERE wp.project_id IN (${ph}) ORDER BY j.created_at DESC, j.id DESC LIMIT 25`, ...ids) : [];
+  // my running / paused work timers (running first), for "Running now"
+  try { autoCutoff(); } catch { /* checked again elsewhere */ }
+  const timers = all(`SELECT t.*, wp.subject, p.identifier || '-' || wp.number AS wp_key, p.color AS project_color, p.name AS project_name
+                      FROM wp_timers t JOIN work_packages wp ON wp.id = t.wp_id JOIN projects p ON p.id = wp.project_id
+                      WHERE t.user_id = ? AND t.state IN ('running','paused') ORDER BY t.state = 'running' DESC, t.id DESC LIMIT 20`, me)
+    .map(t => ({ ...timerView(t), wp_id: t.wp_id, wp_key: t.wp_key, subject: t.subject, project_color: t.project_color, project_name: t.project_name }));
+  // my current sprint (the running sprint with most of my tasks, else the biggest running one) and my hours per day in it
+  const istToday = istDay(Date.now());
+  const running = all('SELECT * FROM sprints').filter(x => sprintState(x, istToday) === 'current');
+  let sprint = null;
+  if (running.length) {
+    const score = (x) => get('SELECT COUNT(*) AS n FROM work_packages WHERE sprint_id = ? AND assignee_id = ?', x.id, me).n * 10000 + get('SELECT COUNT(*) AS n FROM work_packages WHERE sprint_id = ?', x.id).n;
+    const sp = running.sort((a, b) => score(b) - score(a))[0];
+    sprint = { id: sp.id, code: `SPR-${sp.id}`, name: sp.name, start_date: sp.start_date, end_date: sp.end_date,
+      hours: all(`SELECT spent_on, ROUND(SUM(hours), 2) AS hours FROM time_entries WHERE user_id = ? AND spent_on BETWEEN ? AND ? GROUP BY spent_on ORDER BY spent_on`, me, sp.start_date, istToday) };
+  }
   res.json({
-    today, weekStart: ws, myWork, accountable, meetings, hours, activity,
+    today, weekStart: ws, myWork, accountable, meetings, hours, activity, timers, sprint, today_ist: istToday,
     counts: {
       open: myWork.length,
       overdue: myWork.filter(w => w.due_date && w.due_date < today).length,

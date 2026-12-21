@@ -66,7 +66,7 @@ function StageBar({ stages, columns, keys = OPEN, height = 8, showTotal }) {
 }
 
 // A running sprint: name, dates and tasks done, then spent vs estimate (red when over).
-function SprintCard({ s, current }) {
+function SprintCard({ s, current, columns }) {
   const est = s.estimated || 0; const over = est && s.spent > est;
   return (
     <div className="ov-sprint2">
@@ -78,6 +78,16 @@ function SprintCard({ s, current }) {
           <span className="ov-qbar"><i style={{ width: `${est ? Math.min(100, (s.spent / est) * 100) : 0}%` }} /></span>
         </div>
       )}
+      {/* tasks in the sprint by stage */}
+      <div className="ov-sprint2-stages">
+        <StageBar stages={s.stages} columns={columns} keys={['new', 'design', 'develop', 'testing', 'closed', 'rejected']} height={10} />
+        <div className="ov-sprint-foot">
+          {columns.map(c => (s.stages[c.key] ? <span key={c.key} className="ov-chip"><i style={{ background: c.color }} />{c.name} <b>{s.stages[c.key]}</b></span> : null))}
+          {!s.total && <span className="xs muted">No tasks yet</span>}
+          <span className="spacer" />
+          <span className="xs muted">{s.done}/{s.total} done</span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -188,7 +198,7 @@ export default function Overview() {
           <div className="panel-head"><h3>Running sprints</h3><div className="actions"><Link className="btn sm ghost" to="/sprint-planning"><Icon name="flag" size={14} />Task Board</Link></div></div>
           <div className="panel-body ov-sprints">
             {!sprints.current.length && <Empty small>No sprint is running{pid ? ' for these projects' : ''}.</Empty>}
-            {sprints.current.map(s => <SprintCard key={s.id} s={s} current />)}
+            {sprints.current.map(s => <SprintCard key={s.id} s={s} columns={columns} current />)}
             {sprints.planned.length > 0 && <>
               <h4 className="ov-subhead">Coming up</h4>
               <div className="ov-upcoming">

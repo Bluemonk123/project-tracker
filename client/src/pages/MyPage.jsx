@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import Icon from '../components/Icon.jsx';
 import { Loading, ErrorBox, StatusPill, Due, Key, Empty, Person, TypeLabel } from '../components/ui.jsx';
 import NewWpModal from './NewWpModal.jsx';
+import { liveSeconds } from '../lib/live.js';
 import { LogTimeModal } from './Time.jsx';
 import { addDays, fmtHours, fmtTime, fmtDay, MEETING_KINDS, timeAgo, DAY_NAMES } from '../lib/format.js';
 
@@ -29,6 +30,72 @@ export function ActivityItem({ a }) {
       </div>
       <span className="xs muted nowrap">{timeAgo(a.created_at)}</span>
     </li>
+  );
+}
+
+// My running and paused work timers, with live clocks, so it's easy to see what I'm working on.
+function RunningNow({ timers }) {
+  const [, tick] = useState(0);
+  const anyRunning = timers.some(t => t.state === 'running');
+  useEffect(() => { if (!anyRunning) return undefined; const h = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(h); }, [anyRunning]);
+  const hms = (s) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const n = timers.filter(t => t.state === 'running').length;
+  return (
+    <section className="panel">
+      <div className="panel-head"><h3>Running now</h3><div className="actions"><span className="small muted">{n ? `${n} timer${n === 1 ? '' : 's'} running` : 'No timer running'}</span></div></div>
+      {!timers.length ? <Empty small>Start a timer on a task (Sprint Board or the task itself) and it shows here.</Empty> : (
+        <ul className="list">
+          {timers.map(t => (
+            <li key={t.id}>
+              <Key k={t.wp_key} color={t.project_color} />
+              <div className="grow" style={{ minWidth: 0 }}>
+                <Link to={`/wp/${t.wp_id}`} className="ellipsis" style={{ color: 'var(--ink)', display: 'block' }}>{t.subject}</Link>
+                <span className="xs muted">{t.project_name}{t.state === 'paused' ? (t.auto_paused_at ? ' · paused at the cut-off' : ' · paused') : ''}</span>
+              </div>
+              <span className={`mp-clock ${t.state}`}>{hms(liveSeconds(t))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// My hours per day: this week, or across the current sprint
+function HoursPanel({ data }) {
+  const [view, setView] = useState('week');
+  const sprint = data.sprint;
+  const t = data.today_ist || data.today;
+  let days, rows;
+  if (view === 'sprint' && sprint) {
+    days = []; for (let d = sprint.start_date; d <= t && d <= sprint.end_date; d = addDays(d, 1)) { const wd = new Date(`${d}T00:00:00Z`).getUTCDay(); if (wd !== 0 && wd !== 6) days.push(d); }
+    rows = sprint.hours;
+  } else { days = [...Array(5)].map((_, i) => addDays(data.weekStart, i)); rows = data.hours; }
+  const hoursFor = (d) => rows.find(h => h.spent_on === d)?.hours || 0;
+  const total = days.reduce((a, d) => a + hoursFor(d), 0);
+  const label = (d) => (view === 'week' ? DAY_NAMES[new Date(`${d}T00:00:00Z`).getUTCDay()] : `${DAY_NAMES[new Date(`${d}T00:00:00Z`).getUTCDay()].slice(0, 2)} ${Number(d.slice(8))}`);
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div className="hm-range" role="tablist" aria-label="Hours">
+          <button type="button" role="tab" aria-selected={view === 'sprint'} className={view === 'sprint' ? 'on' : ''} disabled={!sprint} onClick={() => setView('sprint')} title={sprint ? `${sprint.code} ${sprint.name}` : 'No sprint is running'}>Current sprint</button>
+          <button type="button" role="tab" aria-selected={view === 'week'} className={view === 'week' ? 'on' : ''} onClick={() => setView('week')}>This week</button>
+        </div>
+        <div className="actions"><b className="num">{fmtHours(Math.round(total * 100) / 100)}</b></div>
+      </div>
+      <div className="panel-body">
+        {view === 'sprint' && sprint && <div className="xs muted" style={{ marginBottom: 8 }}>{sprint.code} {sprint.name} · {fmtDay(sprint.start_date)} – {fmtDay(sprint.end_date)}</div>}
+        <div className="chart-bars">
+          {days.map(d => (
+            <div key={d} className={`b${d === t ? ' today' : ''}`} title={`${fmtDay(d)}: ${fmtHours(hoursFor(d))}`}>
+              <small className="num">{hoursFor(d) ? hoursFor(d) : ''}</small>
+              <span style={{ height: `${Math.min(hoursFor(d), 10) * 7}px` }} />
+              <small>{label(d)}</small>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -112,40 +179,9 @@ export default function MyPage() {
         </div>
 
         <div className="stack" style={{ gap: 20 }}>
-          <section className="panel">
-            <div className="panel-head"><h3>My meetings this week</h3><div className="actions"><Link to="/meetings" className="small">All meetings</Link></div></div>
-            {!data.meetings.length ? <Empty small>No meetings in the next 7 days.</Empty> : (
-              <ul className="list">
-                {data.meetings.map(m => (
-                  <li key={m.id} style={{ borderLeft: `3px solid ${m.project_color || 'var(--line)'}` }}>
-                    <div className="grow" style={{ minWidth: 0 }}>
-                      <Link to={`/meetings/${m.id}`} className="ellipsis" style={{ display: 'block', color: 'var(--ink)', fontWeight: 520 }}>{m.title}</Link>
-                      <span className="xs muted">{MEETING_KINDS[m.kind]}{m.location ? `, ${m.location}` : ''}</span>
-                    </div>
-                    <div style={{ textAlign: 'right' }} className="small">
-                      <div className={m.starts_at.slice(0, 10) === t ? 'signal-text' : ''} style={{ fontWeight: 600 }}>{m.starts_at.slice(0, 10) === t ? 'Today' : fmtDay(m.starts_at.slice(0, 10))}</div>
-                      <div className="muted num">{fmtTime(m.starts_at)}</div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <RunningNow timers={data.timers} />
 
-          <section className="panel">
-            <div className="panel-head"><h3>My hours this week</h3><div className="actions"><b className="num">{fmtHours(weekTotal)}</b></div></div>
-            <div className="panel-body">
-              <div className="chart-bars">
-                {weekDays.map((d, i) => (
-                  <div key={d} className={`b${d === t ? ' today' : ''}`} title={`${fmtHours(hoursFor(d))}`}>
-                    <small className="num">{hoursFor(d) ? hoursFor(d) : ''}</small>
-                    <span style={{ height: `${Math.min(hoursFor(d), 10) * 7}px` }} />
-                    <small>{DAY_NAMES[i + 1]}</small>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
+          <HoursPanel data={data} />
 
           <section className="panel">
             <div className="panel-head"><h3>Latest activity</h3></div>
