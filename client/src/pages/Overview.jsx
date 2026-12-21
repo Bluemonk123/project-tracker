@@ -65,41 +65,19 @@ function StageBar({ stages, columns, keys = OPEN, height = 8, showTotal }) {
   );
 }
 
-function SprintCard({ s, columns, current }) {
-  const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
-  const timePct = s.length ? Math.round((s.elapsed / s.length) * 100) : 0;
-  const behind = current && s.total && pct + 15 < timePct;
+// A running sprint: name, dates and tasks done, then spent vs estimate (red when over).
+function SprintCard({ s, current }) {
+  const est = s.estimated || 0; const over = est && s.spent > est;
   return (
-    <div className={`ov-sprint ${s.state}`}>
-      <div className="ov-sprint-head">
-        <span className="sp-code">{s.code}</span>
-        <Link to={`/board?sprint=${s.id}`} className="ov-sprint-name ellipsis" title={s.name}>{s.name}</Link>
-        <span className="spacer" />
-        {current ? <span className={`ov-days${s.days_left <= 2 ? ' warn' : ''}`}>{s.days_left <= 0 ? 'Last day' : `${s.days_left + 1} days left`}</span>
-          : <span className="ov-days muted">starts {fmtDate(s.start_date)}</span>}
-      </div>
-      <div className="xs muted ellipsis">{fmtDate(s.start_date)} – {fmtDate(s.end_date)} · {s.projects.map(p => p.name).join(', ')}</div>
+    <div className="ov-sprint2">
+      <Link to={`/board?sprint=${s.id}`} className="ov-sprint2-name"><span className="sp-code">{s.code}</span>{s.name}</Link>
+      <div className="xs muted">{fmtDate(s.start_date)} – {fmtDate(s.end_date)} · {s.done}/{s.total} done{current ? ` · ${s.days_left <= 0 ? 'last day' : `${s.days_left + 1} days left`}` : ''}</div>
       {current && (
-        <div className="ov-sprint-progress">
-          <div className="ov-dual">
-            <div className="ov-dual-row"><span className="xs soft">Work done</span><div className="progress"><span style={{ width: `${pct}%`, '--c': behind ? 'var(--signal, #e0a020)' : 'var(--ok)' }} /></div><b className="small">{pct}%</b></div>
-            <div className="ov-dual-row"><span className="xs soft">Time gone</span><div className="progress"><span style={{ width: `${timePct}%`, '--c': 'var(--ink-3)' }} /></div><b className="small">{timePct}%</b></div>
-          </div>
+        <div className={`ov-spent${over ? ' over' : ''}`}>
+          <span>Spent <b>{fmtHours(s.spent || 0)}</b>{est ? <> of {fmtHours(est)} estimated{over ? ` · over by ${fmtHours(Math.round((s.spent - est) * 10) / 10)}` : ''}</> : ' · no estimates'}</span>
+          <span className="ov-qbar"><i style={{ width: `${est ? Math.min(100, (s.spent / est) * 100) : 0}%` }} /></span>
         </div>
       )}
-      {current && (() => { const est = s.estimated || 0; const over = est && s.spent > est; return (
-        <div className={`ov-spent${over ? ' over' : ''}`}>
-          <span>Spent <b>{fmtHours(s.spent || 0)}</b>{est ? <> of {fmtHours(est)} estimated · {over ? `over by ${fmtHours(Math.round((s.spent - est) * 10) / 10)}` : `${Math.round((s.spent / est) * 100)}%`}</> : ' · no estimates'}</span>
-          <span className="ov-qbar"><i style={{ width: `${est ? Math.min(100, (s.spent / est) * 100) : 0}%` }} /></span>
-        </div>); })()}
-      <StageBar stages={s.stages} columns={columns} keys={['new', 'design', 'develop', 'testing', 'closed', 'rejected']} height={10} />
-      <div className="ov-sprint-foot">
-        {columns.map(c => (s.stages[c.key] ? <span key={c.key} className="ov-chip"><i style={{ background: c.color }} />{c.name} <b>{s.stages[c.key]}</b></span> : null))}
-        {!s.total && <span className="xs muted">No tasks yet</span>}
-        <span className="spacer" />
-        {s.overdue > 0 && <span className="ov-chip danger">{s.overdue} overdue</span>}
-        <span className="xs muted">{s.done}/{s.total} done</span>
-      </div>
     </div>
   );
 }
@@ -169,7 +147,7 @@ export default function Overview() {
       {/* four questions a manager asks every day */}
       <div className="ov-q">
         {(() => {
-          const sp = sprints.current[0]; const pct = sp?.total ? Math.round((sp.done / sp.total) * 100) : 0;
+          const sp = [...sprints.current].sort((a, b) => b.total - a.total)[0]; const pct = sp?.total ? Math.round((sp.done / sp.total) * 100) : 0;
           return (
             <Link className="ov-qt" style={{ '--c': '#D97706' }} to={sp ? `/board?sprint=${sp.id}` : '/sprint-planning'}>
               <span className="q">How is the sprint going?</span>
@@ -198,7 +176,7 @@ export default function Overview() {
           <div className="panel-head"><h3>Running sprints</h3><div className="actions"><Link className="btn sm ghost" to="/sprint-planning"><Icon name="flag" size={14} />Task Board</Link></div></div>
           <div className="panel-body ov-sprints">
             {!sprints.current.length && <Empty small>No sprint is running{pid ? ' for these projects' : ''}.</Empty>}
-            {sprints.current.map(s => <SprintCard key={s.id} s={s} columns={columns} current />)}
+            {sprints.current.map(s => <SprintCard key={s.id} s={s} current />)}
             {sprints.planned.length > 0 && <>
               <h4 className="ov-subhead">Coming up</h4>
               <div className="ov-upcoming">
