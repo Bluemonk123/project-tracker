@@ -99,6 +99,9 @@ function SprintCard({ s, columns, current }) {
   );
 }
 
+// short names for the type pills
+const TYPE_SHORT = { feature: 'Fea', requirement: 'Req', enhancement: 'Enh', bug: 'Bug' };
+
 export default function Overview() {
   const { can, meta } = useApp();
   const dueOn = meta?.due_dates !== false; // due dates can be switched off
@@ -193,7 +196,7 @@ export default function Overview() {
             <div className="ov-types">
               {data.types.map(x => (
                 <Link key={x.id} to={`/work-packages?type_id=${x.id}${projQ ? `&${projQ}` : ''}`} className="ov-type" style={{ '--tc': x.color }}>
-                  <span>{x.name}</span><b>{x.n}</b><small>{typesTotal ? Math.round((x.n / typesTotal) * 100) : 0}%</small>
+                  <span title={x.name}>{TYPE_SHORT[x.name.toLowerCase()] || x.name}</span><b>{x.n}</b><small>{typesTotal ? Math.round((x.n / typesTotal) * 100) : 0}%</small>
                 </Link>
               ))}
               {!data.types.length && <span className="small muted">No open tasks.</span>}
