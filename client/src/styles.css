@@ -2065,3 +2065,16 @@ a.ov-qt:hover { box-shadow: 0 2px 10px rgba(0,0,0,.06); }
 .ov-sprint2-name { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 15px; color: var(--ink); }
 .ov-sprint2 .ov-spent { margin-bottom: 0; }
 @media (max-width: 900px) { .ov-grid { grid-template-columns: 1fr !important; } }
+/* Manager overview: Team members card */
+.ov-team th, .ov-team td { padding: 8px 12px; }
+.ov-team .tm-hl { background: color-mix(in srgb, #1F9D55 7%, var(--surface)); }
+.tm-name { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 500; min-width: 0; }
+.hm-run.off { background: transparent; box-shadow: none; }
+.tm-name .hm-run { margin-left: 0; flex: none; }
+.tm-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px 12px; font-size: 11.5px; color: var(--ink-3); }
+.tm-foot .hm-run { margin: 0 3px 0 0; }
+/* Projects panel: stage heatmap + type pills + hours heatmap */
+.hm-sub { padding: 14px 16px 6px; margin: 0; }
+.hm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.hm-types { padding: 10px 16px 4px; }
+.hm-types .ov-type-task { order: 0; margin-right: 0; }

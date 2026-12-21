@@ -100,6 +100,12 @@ function RangeSwitch({ range, setRange, hasSprint }) {
 }
 const HM_LEGEND = <div className="hm-legend"><span><i className="z" />no time</span><span><i className="u" />under daily capacity</span><span><i className="ok" />on target</span><span><i className="ov" />over capacity</span><span><i className="lv" />leave</span><span><i className="run" />timer running now</span><span>· click a cell for that day's work</span></div>;
 
+// stage heatmap cell: the number of tasks, shaded by how many compared with the busiest cell
+function StageCell({ n, max, color, to }) {
+  const body = <span className={`hm-c${n ? '' : ' z'}`} style={n ? { background: `color-mix(in srgb, ${color} ${Math.round(15 + (n / Math.max(1, max)) * 55)}%, var(--surface))` } : undefined}>{n}</span>;
+  return to && n ? <Link to={to} className="hm-link">{body}</Link> : body;
+}
+
 // short names for the type pills
 const TYPE_SHORT = { feature: 'Fea', requirement: 'Req', enhancement: 'Enh', bug: 'Bug', milestone: 'Mil' };
 
@@ -108,7 +114,7 @@ export default function Overview() {
   const dueOn = meta?.due_dates !== false; // due dates can be switched off
   const [projectIds, setProjectIds] = useState([]);
   const [teamId, setTeamId] = useState('teams');
-  const [tab, setTab] = useState('team'); // Team members | Projects
+  const [showAllTeam, setShowAllTeam] = useState(false);
   const [range, setRange] = useState('7'); // heatmap days: 7 | 14 | sprint
   const pid = projectIds.join(',');
   const { data, error, loading } = useLoad(() => api.get('/reports/overview' + qs({ project_id: pid || undefined, range })), [pid, range]);
@@ -132,6 +138,12 @@ export default function Overview() {
   if (error) return <div className="content"><ErrorBox error={error} /></div>;
   const { totals: t, columns, stages, sprints } = data;
   const projQ = pid ? `project_id=${pid}` : '';
+  const stageCols = columns.filter(c => OPEN.includes(c.key));
+  const stageMax = Math.max(1, ...data.projects.flatMap(p => stageCols.map(c => p.stages?.[c.key] || 0)));
+  // Team members card: everyone in a team or with tasks / time, busiest today first
+  const teamList = [...new Map(data.people.map(p => [p.id, p])).values()]
+    .filter(p => data.teams.some(t2 => t2.member_ids.includes(p.id)) || p.open_count || p.hours_week)
+    .sort((a, b) => (b.running - a.running) || ((b.days?.[data.today_ist] || 0) - (a.days?.[data.today_ist] || 0)) || ((b.hours_week || 0) - (a.hours_week || 0)) || a.name.localeCompare(b.name));
   const uniquePeople = [...new Map(peopleRows.flatMap(g => g.rows).map(r => [r.id, r])).values()]; // a person in two teams counts once in totals
   const openTotal = OPEN.reduce((a, k) => a + (stages[k] || 0), 0);
   const sprintPct = t.sprint_total ? Math.round((t.sprint_done / t.sprint_total) * 100) : 0;
@@ -192,92 +204,64 @@ export default function Overview() {
         </section>
 
         <section className="panel">
-          <div className="panel-head"><h3>Open tasks by stage</h3><div className="actions"><span className="small muted">{openTotal} open</span></div></div>
-          <div className="panel-body">
-            <div className="ov-stages">
-              {columns.filter(c => OPEN.includes(c.key)).map(c => {
-                const n = stages[c.key] || 0;
-                return (
-                  <Link key={c.key} to={`/board?sprint=all${pid ? `&project=${pid}` : ''}`} className="ov-stage-row">
-                    <span className="ov-stage-name"><i style={{ background: c.color }} />{c.name}</span>
-                    <div className="ov-stage-bar"><span style={{ width: `${openTotal ? (n / openTotal) * 100 : 0}%`, background: c.color }} /></div>
-                    <b className="num">{n}</b>
-                  </Link>
-                );
-              })}
-              <div className="ov-stage-row static">
-                <span className="ov-stage-name"><i style={{ background: "#7D8796" }} />Close (30 days)</span>
-                <div className="ov-stage-bar"><span style={{ width: `${openTotal ? Math.min(100, (t.closed_30 / Math.max(openTotal, t.closed_30)) * 100) : 100}%`, background: '#7D8796' }} /></div>
-                <b className="num">{t.closed_30}</b>
-              </div>
-            </div>
-            <h4 className="ov-subhead">Open tasks by type</h4>
-            <div className="ov-types">
-              {[...data.types].sort((a, b) => (a.name.toLowerCase() === 'task') - (b.name.toLowerCase() === 'task')).map(x => (
-                <Link key={x.id} to={`/work-packages?type_id=${x.id}${projQ ? `&${projQ}` : ''}`} className={`ov-type${x.name.toLowerCase() === 'task' ? ' ov-type-task' : ''}`} style={{ '--tc': x.color }}>
-                  <span title={x.name}>{TYPE_SHORT[x.name.toLowerCase()] || x.name}</span><b>{x.n}</b><small>{typesTotal ? Math.round((x.n / typesTotal) * 100) : 0}%</small>
-                </Link>
-              ))}
-              {!data.types.length && <span className="small muted">No open tasks.</span>}
-            </div>
+          <div className="panel-head"><h3>Team members</h3><div className="actions"><Link className="btn sm ghost" to="/user-board">User Board</Link></div></div>
+          <div className="table-wrap">
+            <table className="table ov-team">
+              <thead><tr><th>Member</th><th className="num">Open</th><th className="num">Closed</th><th className="num tm-hl">Spent today</th><th className="num tm-hl">This week</th></tr></thead>
+              <tbody>
+                {teamList.slice(0, showAllTeam ? undefined : 8).map(r => (
+                  <tr key={r.id}>
+                    <td><Link to={`/user-board?member=${r.id}&sprint_id=0&from=${data.today_ist}&to=${data.today_ist}&open=1`} className="tm-name">{r.running ? <i className="hm-run" title="Timer running now" /> : <i className="hm-run off" />}<span className="ellipsis">{r.name}</span></Link></td>
+                    <td className="num">{r.open_count || 0}</td>
+                    <td className="num">{r.closed_30 || 0}</td>
+                    <td className="num tm-hl"><b>{fmtHours(r.days?.[data.today_ist] || 0)}</b></td>
+                    <td className="num tm-hl">{fmtHours(r.hours_week || 0)}</td>
+                  </tr>
+                ))}
+                {!teamList.length && <tr><td colSpan={5}><Empty small>No team members to show.</Empty></td></tr>}
+              </tbody>
+            </table>
           </div>
+          <div className="tm-foot"><span><i className="hm-run" /> timer running now · Closed = last 30 days</span>
+            {teamList.length > 8 && <button type="button" className="link-btn" onClick={() => setShowAllTeam(v => !v)}>{showAllTeam ? 'Show less' : `View all (${teamList.length})`}</button>}</div>
         </section>
       </div>
 
-      {tab === 'team' && <section className="panel" style={{ marginBottom: 20 }}>
+      <section className="panel">
         <div className="panel-head">
-          <div className="ov-tabs" role="tablist" aria-label="Team members or projects">
-            <button type="button" role="tab" aria-selected={tab === 'team'} className={tab === 'team' ? 'active' : ''} onClick={() => setTab('team')}>Team members</button>
-            <button type="button" role="tab" aria-selected={tab === 'projects'} className={tab === 'projects' ? 'active' : ''} onClick={() => setTab('projects')}>Projects <span className="xs muted">{data.projects.length}</span></button>
-          </div>
-          <div className="actions">
-            <RangeSwitch range={range} setRange={setRange} hasSprint={!!sprints.current.length} />
-            <select value={teamId} onChange={(e) => setTeamId(e.target.value)} style={{ width: 'auto', height: 30, fontSize: 13 }} aria-label="Team">
-              <option value="teams">By team</option><option value="all">Everyone with tasks</option>
-              {data.teams.map(t2 => <option key={t2.id} value={t2.id}>{t2.name}</option>)}
-            </select>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <table className="table ov-table hm-table">
-            <thead><tr>
-              <th>Person</th><th style={{ minWidth: 140 }}>Open tasks</th>
-              {data.days.map(d => <th key={d} className={`hm-h${d === data.today_ist ? ' today' : ''}`}>{dayLabel(d, data.today_ist)}</th>)}
-              <th className="num">Total</th>
-            </tr></thead>
-            <tbody>
-              {peopleRows.map((g, gi) => [
-                g.title && <tr key={`g${gi}`} className="ov-group"><td colSpan={data.days.length + 3}>{g.title} <span className="xs muted">{g.rows.length} people</span></td></tr>,
-                ...g.rows.map(r => (
-                  <tr key={`${gi}-${r.id}`}>
-                    <td><Person id={r.id} name={r.name} />{r.running && <i className="hm-run" title="Timer running now" />}{r.id === g.lead && <span className="tag" style={{ marginLeft: 6 }}>Lead</span>}<div className="xs muted" style={{ paddingLeft: 29 }}>{r.job_title}</div></td>
-                    <td><Link to={`/board?sprint=all&member=${r.id}`} className="ov-cell-link"><StageBar stages={{ new: r.s_new, design: r.s_design, develop: r.s_develop, testing: r.s_testing }} columns={columns} showTotal /></Link></td>
-                    {data.days.map(d => <td key={d} className="hm-td"><HeatCell h={r.days?.[d] || 0} cap={r.capacity || 8} leave={r.leave?.[d] || 0} today={d === data.today_ist} to={`/user-board?member=${r.id}&from=${d}&to=${d}&sprint_id=0&open=1`} /></td>)}
-                    <td className="num"><b>{fmtHours(r.total || 0)}</b></td>
-                  </tr>
-                )),
-              ])}
-              {peopleRows.some(g => g.rows.length) && (
-                <tr className="hm-total"><td colSpan={2}>Team total</td>
-                  {data.days.map(d => <td key={d} className="num">{Math.round(uniquePeople.reduce((a, r) => a + (r.days?.[d] || 0), 0) * 10) / 10}</td>)}
-                  <td className="num"><b>{fmtHours(Math.round(uniquePeople.reduce((a, r) => a + (r.total || 0), 0) * 10) / 10)}</b></td></tr>
-              )}
-              {!peopleRows.some(g => g.rows.length) && <tr><td colSpan={data.days.length + 3}><Empty small>No team members to show. Add people on the Teams page.</Empty></td></tr>}
-            </tbody>
-          </table>
-        </div>
-        {HM_LEGEND}
-      </section>}
-
-      {tab === 'projects' && <section className="panel">
-        <div className="panel-head">
-          <div className="ov-tabs" role="tablist" aria-label="Team members or projects">
-            <button type="button" role="tab" aria-selected={tab === 'team'} className={tab === 'team' ? 'active' : ''} onClick={() => setTab('team')}>Team members</button>
-            <button type="button" role="tab" aria-selected={tab === 'projects'} className={tab === 'projects' ? 'active' : ''} onClick={() => setTab('projects')}>Projects <span className="xs muted">{data.projects.length}</span></button>
-          </div>
+          <h3>Projects <span className="xs muted">{data.projects.length}</span></h3>
           <div className="actions"><RangeSwitch range={range} setRange={setRange} hasSprint={!!sprints.current.length} /></div>
         </div>
         {!data.projects.length ? <Empty small>No projects.</Empty> : (<>
+          <h4 className="ov-subhead hm-sub">Open tasks by stage <span className="xs muted">{openTotal} open</span></h4>
+          <div className="table-wrap">
+            <table className="table ov-table hm-table">
+              <thead><tr><th>Project</th>{stageCols.map(c => <th key={c.key} className="hm-h"><i className="hm-dot" style={{ background: c.color }} />{c.name}</th>)}<th className="hm-h">Close (30 days)</th><th className="num">Open</th></tr></thead>
+              <tbody>
+                {data.projects.map(p => {
+                  const open = stageCols.reduce((a, c) => a + (p.stages?.[c.key] || 0), 0);
+                  return (
+                    <tr key={p.id}>
+                      <td><Link to={`/projects/${p.identifier}`} style={{ color: 'var(--ink)', fontWeight: 560 }} className="row"><span className="key" style={{ '--pc': p.color }}>{p.identifier}</span><span className="ellipsis">{p.name}</span></Link></td>
+                      {stageCols.map(c => <td key={c.key} className="hm-td"><StageCell n={p.stages?.[c.key] || 0} max={stageMax} color={c.color} to={`/board?sprint=all&project=${p.id}`} /></td>)}
+                      <td className="hm-td"><StageCell n={p.closed_30 || 0} max={stageMax} color="#7D8796" /></td>
+                      <td className="num"><b>{open}</b></td>
+                    </tr>
+                  );
+                })}
+                <tr className="hm-total"><td>All projects</td>{stageCols.map(c => <td key={c.key} className="num">{stages[c.key] || 0}</td>)}<td className="num">{t.closed_30}</td><td className="num"><b>{openTotal}</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="ov-types hm-types">
+            <span className="xs muted" style={{ alignSelf: 'center', marginRight: 4 }}>By type</span>
+            {[...data.types].sort((a, b) => (a.name.toLowerCase() === 'task') - (b.name.toLowerCase() === 'task')).map(x => (
+              <Link key={x.id} to={`/work-packages?type_id=${x.id}${projQ ? `&${projQ}` : ''}`} className={`ov-type${x.name.toLowerCase() === 'task' ? ' ov-type-task' : ''}`} style={{ '--tc': x.color }}>
+                <span title={x.name}>{TYPE_SHORT[x.name.toLowerCase()] || x.name}</span><b>{x.n}</b><small>{typesTotal ? Math.round((x.n / typesTotal) * 100) : 0}%</small>
+              </Link>
+            ))}
+          </div>
+          <h4 className="ov-subhead hm-sub">Hours per day</h4>
           <div className="table-wrap">
             <table className="table ov-table hm-table">
               <thead><tr>
@@ -312,7 +296,7 @@ export default function Overview() {
           </div>
           <div className="hm-legend"><span>Cell colour: that day's hours compared with the project's busier days</span><span>· click a cell for the time logged that day</span></div>
         </>)}
-      </section>}
+      </section>
     </div>
   );
 }
