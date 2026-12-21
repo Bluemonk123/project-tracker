@@ -199,8 +199,8 @@ export const BOARD_COLUMNS = [
   { key: 'design', name: 'Picked', color: '#B79BDB' },
   { key: 'develop', name: 'In-Progress', color: '#5BC8DE' },
   { key: 'testing', name: 'Testing', color: '#F39219' },
-  { key: 'closed', name: 'Closed', color: '#7D8796' },
-  { key: 'rejected', name: 'Rejected', color: '#C25B6B' },
+  { key: 'closed', name: 'Close', color: '#7D8796' },
+  { key: 'rejected', name: 'Reject', color: '#C25B6B' },
 ];
 
 r.get('/board', (req, res) => {
