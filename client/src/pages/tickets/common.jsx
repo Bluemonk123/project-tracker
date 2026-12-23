@@ -199,3 +199,14 @@ export function ThreadItem({ m }) {
     </div>
   );
 }
+
+// Category of a new ticket: General (the default) or one of the projects the person can see
+export function CategorySelect({ value, onChange }) {
+  const { projects } = useApp();
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Category">
+      <option value="">General</option>
+      {projects.filter(p => !p.archived && p.identifier !== 'GEN').map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  );
+}

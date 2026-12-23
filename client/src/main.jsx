@@ -29,6 +29,7 @@ import DataSecurity from './pages/project/DataSecurity.jsx';
 import Technologies from './pages/project/Technologies.jsx';
 import TechOverview from './pages/TechOverview.jsx';
 import ProjectBoard from './pages/ProjectBoard.jsx';
+import Trash from './pages/Trash.jsx';
 import SprintPlanning from './pages/SprintPlanning.jsx';
 import UserBoard from './pages/UserBoard.jsx';
 import Timelines from './pages/Timelines.jsx';
@@ -114,6 +115,7 @@ function Root() {
         <Route path="board" element={<KanbanBoard />} />
         <Route path="project-board" element={<ProjectBoard />} />
         <Route path="sprint-planning" element={<SprintPlanning />} />
+        <Route path="trash" element={<Trash />} />
         <Route path="user-board" element={<UserBoard />} />
         <Route path="timelines" element={<Timelines />} />
         <Route path="technologies" element={<TechOverview />} />

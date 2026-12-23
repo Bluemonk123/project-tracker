@@ -2110,3 +2110,6 @@ a.ov-qt:hover { box-shadow: 0 2px 10px rgba(0,0,0,.06); }
 .hm-table th.hm-h.off { color: var(--ink-3); opacity: .55; }
 .hm-c.off { background: repeating-linear-gradient(45deg, var(--line-2) 0 3px, transparent 3px 7px); min-height: 30px; opacity: .7; }
 .hm-c.future { background: transparent; border: 1px dashed var(--line); min-height: 30px; }
+.show-sm { display: none; }
+@media (max-width: 760px) { .show-sm { display: inline; } }
+@media (max-width: 760px) { .trash-table td.subject { max-width: 130px; } }

@@ -5,7 +5,7 @@ import { api, qs } from '../../api.js';
 import { useApp, useLoad } from '../../context.jsx';
 import Icon from '../../components/Icon.jsx';
 import { Loading, ErrorBox, Empty, Popover, Modal, Field, UserSelect } from '../../components/ui.jsx';
-import { STATUS, PRIORITY, TYPE_LABEL, TicketStatus, TicketPriority, SlaBadge, fmtShort, fmtLocal, FilePicker, toForm, EmailToTicket } from './common.jsx';
+import { STATUS, PRIORITY, TYPE_LABEL, TicketStatus, TicketPriority, SlaBadge, fmtShort, fmtLocal, FilePicker, toForm, EmailToTicket, CategorySelect } from './common.jsx';
 import TicketScreen from './TicketScreen.jsx';
 import ConvertTicketModal from './ConvertTicketModal.jsx';
 import { TaskCell } from './TicketsRaised.jsx';
@@ -110,7 +110,7 @@ export default function TicketBoard() {
                       <td className="small nowrap"><TaskCell t={t} canConvert={data.can.convert} onOpen={taskPanel.open} onConvert={() => setConverting(t)} /></td>
                       <td className="subject">
                         <div className="ellipsis"><span className="xs muted">#{t.ticket_no}</span> <b>{t.subject_display}</b></div>
-                        <div className="xs muted ellipsis">{t.preview}</div>
+                        <div className="xs muted ellipsis"><b>{t.category_name}</b> · {t.preview}</div>
                       </td>
                       <td className="small">{t.requester_display}</td>
                       <td className="small" title={fmtLocal(t.raised_on)}>{fmtShort(t.raised_on)}</td>
@@ -183,7 +183,7 @@ function MultiFilter({ label, options, value, onChange }) {
 function NewTicketModal({ groups, onClose, onCreated }) {
   const { activeUsers, toast } = useApp();
   const [mode, setMode] = useState('user');
-  const [f, setF] = useState({ requester_user_id: '', requester_name: '', requester_email: '', subject: '', priority: 'normal', ticket_type: 'issue', group_name: groups.includes('Support') ? 'Support' : groups[0], description: '' });
+  const [f, setF] = useState({ project_id: '', requester_user_id: '', requester_name: '', requester_email: '', subject: '', priority: 'normal', ticket_type: 'issue', group_name: groups.includes('Support') ? 'Support' : groups[0], description: '' });
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -219,6 +219,7 @@ function NewTicketModal({ groups, onClose, onCreated }) {
               <input type="email" placeholder="Email (optional)" maxLength={254} value={f.requester_email} onChange={set('requester_email')} />
             </div>}
       </Field>
+      <Field label="Category"><CategorySelect value={f.project_id} onChange={(v) => setF({ ...f, project_id: v })} /></Field>
       <Field label="Subject"><input type="text" required maxLength={200} value={f.subject} onChange={set('subject')} /></Field>
       <div className="grid-3" style={{ gap: 12 }}>
         <Field label="Priority"><select value={f.priority} onChange={set('priority')}>{Object.entries(PRIORITY).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}</select></Field>

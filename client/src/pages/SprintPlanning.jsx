@@ -260,7 +260,7 @@ function TeamCapacity({ sprintId, projectIds, onTasks }) {
 }
 
 export default function SprintPlanning() {
-  const { meta, projects, activeUsers, me } = useApp();
+  const { meta, projects, activeUsers, me, can } = useApp();
   const [sp, setSp] = useSearchParams();
   const [selected, setSelected] = useState([]);
   const [modal, setModal] = useState(null); // { sprint?, taskIds? } | { end: sprint }
@@ -377,6 +377,7 @@ export default function SprintPlanning() {
         {me?.canUploadTasks !== false && <button type="button" className="btn sm" onClick={() => setModal({ upload: true })} title="Upload tasks (CSV or Excel)" aria-label="Upload tasks"><Icon name="upload" /></button>}
         <a className="btn sm" href={exportUrl} title={filtered ? 'Export CSV: the tasks in this list that match the filters' : 'Export CSV: the tasks in this list'} aria-label="Export CSV"><Icon name="download" /></a>
         <Link className="btn sm" to="/work-packages" title="Every task, in one list"><Icon name="list" />All Tasks</Link>
+        {can('wp.delete') && <Link className="btn sm" to="/trash" title="Trash: deleted tasks, kept for 30 days" aria-label="Trash"><Icon name="trash" /></Link>}
         {sl.data?.can_create && <button type="button" className="btn primary" onClick={() => setModal({ taskIds: selected })}><Icon name="plus" />New sprint{selected.length ? ` with ${selected.length} task${selected.length > 1 ? 's' : ''}` : ''}</button>}
         </div>
       </div>

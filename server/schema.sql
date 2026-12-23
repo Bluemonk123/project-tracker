@@ -638,6 +638,20 @@ CREATE TRIGGER IF NOT EXISTS wp_default_estimate AFTER INSERT ON work_packages
 WHEN NEW.estimated_hours IS NULL OR NEW.estimated_hours = 0
 BEGIN UPDATE work_packages SET estimated_hours = 2 WHERE id = NEW.id; END;
 
+-- Trash: deleted tasks, kept for 30 days as a full copy (server/trash.js)
+CREATE TABLE IF NOT EXISTS trash (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  wp_id         INTEGER NOT NULL,
+  project_id    INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  key           TEXT NOT NULL,
+  subject       TEXT NOT NULL,
+  status_name   TEXT,
+  assignee_name TEXT,
+  deleted_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  deleted_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  data          TEXT NOT NULL
+);
+
 -- Leave: days a person is away (a whole day or half a day). Capacity everywhere leaves these days out for them.
 CREATE TABLE IF NOT EXISTS leaves (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

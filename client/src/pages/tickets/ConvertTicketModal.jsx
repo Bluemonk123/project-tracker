@@ -33,12 +33,15 @@ export default function ConvertTicketModal({ ticket, column, sprints: givenSprin
   useEffect(() => { if (!givenSprints) api.get('/sprints').then(setLoaded).catch(() => setLoaded({ sprints: [] })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const sprints = givenSprints || loaded?.sprints || [];
   const writable = projects.filter(p => !p.archived);
+  // the project: the ticket's category when it names one, else the board's project, else General
+  const gen = writable.find(p => p.identifier === 'GEN')?.id;
+  const cat = writable.some(p => p.id === ticket.project_id) && ticket.project_id !== gen ? ticket.project_id : null;
   const defPrio = meta.priorities.find(p => p.is_default)?.id || meta.priorities[0]?.id;
   const taskType = meta.types.find(t => t.name === 'Task')?.id || meta.types[0]?.id;
   const [f, setF] = useState({
     subject: ticket.subject_display || '', module: '',
     description: `${ticket.description || ''}\n\n_From ticket #${ticket.ticket_no}, raised by ${ticket.raised_by}._`.trim(),
-    project_id: defaultProject || writable[0]?.id || '', assignee_id: column ? null : (user?.id ?? null), requested_by: raisedBy, priority_id: defPrio, type_id: taskType, sprint_id: defaultSprint,
+    project_id: cat || defaultProject || gen || writable[0]?.id || '', assignee_id: column ? null : (user?.id ?? null), requested_by: raisedBy, priority_id: defPrio, type_id: taskType, sprint_id: defaultSprint,
   });
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
   useEffect(() => { if (loaded?.current_id && !defaultSprint) setF(s => (s.sprint_id ? s : { ...s, sprint_id: loaded.current_id })); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps

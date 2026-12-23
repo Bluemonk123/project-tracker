@@ -124,6 +124,12 @@ function TicketView({ d, embedded, onChanged, onClose, onDeleted }) {
               {d.options.groups.map(g => <option key={g} value={g}>{g}</option>)}
             </select>
           </Prop>
+          <Prop label="Category">
+            <select value={t.project_id ?? ''} disabled={!canEdit || busy} onChange={(e) => patch({ project_id: e.target.value })}>
+              {!d.options.categories.some(c => c.id === t.project_id) && <option value={t.project_id ?? ''}>{t.category_name}</option>}
+              {d.options.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </Prop>
           <Prop label="Type">
             <select value={t.ticket_type} disabled={!canEdit || busy} onChange={(e) => patch({ ticket_type: e.target.value })}>
               {d.options.types.map(x => <option key={x} value={x}>{TYPE_LABEL[x]}</option>)}

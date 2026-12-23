@@ -295,6 +295,17 @@ function oneOf(v, list, field, fallback) {
   return v;
 }
 
+// Category of a ticket: one of the projects the person can see, or General (the default)
+const generalId = () => get("SELECT id FROM projects WHERE identifier = 'GEN' COLLATE NOCASE")?.id ?? null;
+function categoryId(req, v) {
+  const id = Number(v) || null;
+  if (!id || id === generalId()) return generalId();
+  if (!get('SELECT 1 AS x FROM projects WHERE id = ? AND archived = 0', id) || !can(req, 'project.view', id)) fail(400, 'Choose a category from the list.');
+  return id;
+}
+const categoryName = (id) => (id && get('SELECT name FROM projects WHERE id = ?', id)?.name) || 'General';
+const categoryOptions = (req) => { const g = generalId(); return all('SELECT id, name FROM projects WHERE archived = 0 ORDER BY name COLLATE NOCASE').filter(p => p.id === g || can(req, 'project.view', p.id)).sort((a, b) => (b.id === g) - (a.id === g)); };
+
 function createTicket(req, f, files) {
   const at = nowIso();
   const t = tx(() => {
@@ -307,7 +318,7 @@ function createTicket(req, f, files) {
       ticket_type: f.ticket_type || 'issue', group_name: f.group_name || defaultGroup(), channel: f.channel || 'web', source: f.source,
       requester_kind: f.requester_kind, requester_user_id: f.requester_user_id || null, raised_by: f.raised_by,
       requester_email: f.requester_email || null, partner_code: f.partner_code || null, assignee_id: null,
-      raised_on: at, created_by: req.user?.id ?? null, created_at: at, updated_at: at,
+      raised_on: at, created_by: req.user?.id ?? null, created_at: at, updated_at: at, project_id: f.project_id || generalId(),
     };
     row.sla_due_at = slaInfo(row).due_at;
     const keys = Object.keys(row);
@@ -485,7 +496,7 @@ r.post('/tickets/raise', async (req, res) => {
   const out = createTicket(req, {
     subject: cleanSubject(req.body.subject), feedback: cleanDescription(req.body.description),
     requester_kind: 'staff', requester_user_id: req.user.id, raised_by: req.user.name, requester_email: req.user.email,
-    channel: 'web', source: 'header',
+    channel: 'web', source: 'header', project_id: categoryId(req, req.body.project_id),
   }, req.files);
   res.status(201).json({ ticket_no: out.ticket_no, warnings: out.warnings });
 });
@@ -506,18 +517,19 @@ r.post('/ticket-board/tickets', async (req, res) => {
     ...requester, subject: cleanSubject(b.subject, true), feedback: cleanDescription(b.description),
     priority: oneOf(b.priority, PRIORITIES, 'Priority', 'normal'), ticket_type: oneOf(b.ticket_type, TYPES, 'Type', 'issue'),
     group_name: oneOf(b.group_name, activeGroups(), 'Group', defaultGroup()),
-    channel: 'agent', source: 'agent', firstLine: `Ticket created by ${req.user.name}`,
+    project_id: categoryId(req, b.project_id), channel: 'agent', source: 'agent', firstLine: `Ticket created by ${req.user.name}`,
   }, req.files);
   res.status(201).json({ ticket_no: out.ticket_no, warnings: out.warnings });
 });
 
 // --- Dashboard
-const BASE_SELECT = `SELECT t.*, a.name AS assignee_name, ru.name AS requester_name,
+const BASE_SELECT = `SELECT t.*, a.name AS assignee_name, ru.name AS requester_name, COALESCE(cp.name, 'General') AS category_name,
   tw.id AS task_id, twp.identifier || '-' || tw.number AS task_key,
   (SELECT m.body FROM ticket_messages m WHERE m.ticket_id = t.id AND m.author_type <> 'system' AND m.body <> ''
    ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body
   FROM tickets t LEFT JOIN users a ON a.id = t.assignee_id LEFT JOIN users ru ON ru.id = t.requester_user_id
-  LEFT JOIN work_packages tw ON tw.id = t.wp_id LEFT JOIN projects twp ON twp.id = tw.project_id`;
+  LEFT JOIN work_packages tw ON tw.id = t.wp_id LEFT JOIN projects twp ON twp.id = tw.project_id
+  LEFT JOIN projects cp ON cp.id = t.project_id`;
 
 export const VIEWS = [
   { key: 'mine', label: 'Your unsolved tickets', test: (t, me) => t.assignee_id === me && t.status !== 'solved' },
@@ -579,7 +591,7 @@ export function boardTickets(req, assignee) {
   return rows.slice(0, 200).map(t => ({
     id: t.id, ticket_no: t.ticket_no, subject_display: t.subject_display, status: t.status, priority: t.priority, group_name: t.group_name,
     assignee_id: t.assignee_id, assignee_name: t.assignee_name, requester_display: t.requester_display, sla: t.sla, age: t.age,
-    raised_by: t.raised_by, description: stripFrom(t.feedback),
+    raised_by: t.raised_by, description: stripFrom(t.feedback), project_id: t.project_id, category_name: t.category_name,
     email: get('SELECT id, size_bytes FROM ticket_emails WHERE ticket_id = ? AND message_id IS NULL ORDER BY id LIMIT 1', t.id) || null,
   }));
 }
@@ -601,7 +613,7 @@ r.get('/tickets/:no', (req, res) => {
   need(req, 'tickets.view');
   const raw = findTicket(req.params.no);
   const now = Date.now(), hours = slaHours();
-  const t = decorate({ ...raw, assignee_name: userById(raw.assignee_id)?.name || null, requester_name: userById(raw.requester_user_id)?.name || null }, now, hours);
+  const t = decorate({ ...raw, assignee_name: userById(raw.assignee_id)?.name || null, requester_name: userById(raw.requester_user_id)?.name || null, category_name: categoryName(raw.project_id) }, now, hours);
   const files = attachmentsFor(t.id);
   const mails = emailsFor(t.id);
   const messages = all('SELECT * FROM ticket_messages WHERE ticket_id = ? ORDER BY created_at, id', t.id)
@@ -625,7 +637,7 @@ r.get('/tickets/:no', (req, res) => {
     },
     history,
     engineers: engs,
-    options: { statuses: STATUSES, priorities: PRIORITIES, types: TYPES, groups: activeGroups() },
+    options: { statuses: STATUSES, priorities: PRIORITIES, types: TYPES, groups: activeGroups(), categories: categoryOptions(req) },
     macros: all('SELECT id, name, body_template, set_status, set_group, is_internal FROM ticket_macros WHERE active = 1 ORDER BY display_order, id'),
     can: { edit: can(req, 'tickets.edit'), assign: can(req, 'tickets.assign'), delete: !!req.user.is_admin, change_requester: !!req.user.is_admin },
     me: { id: req.user.id, name: req.user.name },
@@ -725,6 +737,13 @@ function applyChanges(req, t, body) {
     if (v === t[key]) continue;
     fields[key] = v; changes[key] = [t[key], v];
     lines.push(key === 'tags' ? `Tags changed to ${v || '(none)'}` : `Linked record changed to ${v || '(none)'}`);
+  }
+  if ('project_id' in body) {
+    const v = categoryId(req, body.project_id);
+    if (v !== t.project_id) {
+      fields.project_id = v; changes.project_id = [t.project_id, v];
+      lines.push(`Category changed from ${categoryName(t.project_id)} to ${categoryName(v)}`);
+    }
   }
   if ('status' in body) {
     const to = oneOf(body.status, STATUSES, 'Status', undefined);
@@ -907,9 +926,10 @@ r.delete('/tickets/:no', (req, res) => {
 // Requester side: "Tickets Raised" (admins see all; everyone else their own)
 r.get('/tickets-raised', (req, res) => {
   const admin = !!req.user.is_admin;
-  const rows = all(`SELECT t.*, ru.name AS requester_name, a.name AS assignee_name, tw.id AS task_id, twp.identifier || '-' || tw.number AS task_key FROM tickets t
+  const rows = all(`SELECT t.*, ru.name AS requester_name, a.name AS assignee_name, tw.id AS task_id, twp.identifier || '-' || tw.number AS task_key, COALESCE(cp.name, 'General') AS category_name FROM tickets t
                     LEFT JOIN users ru ON ru.id = t.requester_user_id LEFT JOIN users a ON a.id = t.assignee_id
                     LEFT JOIN work_packages tw ON tw.id = t.wp_id LEFT JOIN projects twp ON twp.id = tw.project_id
+                    LEFT JOIN projects cp ON cp.id = t.project_id
                     ${admin ? '' : 'WHERE t.requester_user_id = ?'} ORDER BY t.raised_on DESC LIMIT 2000`, ...(admin ? [] : [req.user.id]));
   const files = rows.length ? all(`SELECT id, ticket_id, file_name, mime_type FROM ticket_attachments WHERE message_id IS NULL AND ticket_id IN (${rows.map(x => x.id).join(',')})`) : [];
   const now = Date.now();
@@ -918,7 +938,7 @@ r.get('/tickets-raised', (req, res) => {
     subject_display: displaySubject(t), description: stripFrom(t.feedback), status: t.status, simple_status: t.status === 'solved' ? 'Closed' : 'Open',
     priority: t.priority, age: ageText(t, now), age_days: Math.floor(((t.status === 'solved' && t.solved_at ? Date.parse(t.solved_at) : now) - Date.parse(t.raised_on)) / 86400e3),
     attachments: files.filter(f => f.ticket_id === t.id).map(({ ticket_id, ...f }) => f), mine: t.requester_user_id === req.user.id,
-    task_id: t.task_id || null, task_key: t.task_key || null,
+    task_id: t.task_id || null, task_key: t.task_key || null, project_id: t.project_id, category_name: t.category_name,
   }));
   const open = out.filter(t => t.status !== 'solved');
   res.json({

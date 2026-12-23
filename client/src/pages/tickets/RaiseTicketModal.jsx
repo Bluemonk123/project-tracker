@@ -4,10 +4,11 @@ import { Link } from 'react-router-dom';
 import { api } from '../../api.js';
 import { useApp } from '../../context.jsx';
 import { Modal, Field, ErrorBox } from '../../components/ui.jsx';
-import { FilePicker, toForm } from './common.jsx';
+import { FilePicker, toForm, CategorySelect } from './common.jsx';
 
 export default function RaiseTicketModal({ onClose }) {
   const { toast } = useApp();
+  const [category, setCategory] = useState('');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [files, setFiles] = useState([]);
@@ -18,7 +19,7 @@ export default function RaiseTicketModal({ onClose }) {
     if (!description.trim()) { setError(new Error('Describe the problem or request.')); return; }
     setBusy(true); setError(null);
     try {
-      const r = await api.post('/tickets/raise', toForm({ subject, description }, files));
+      const r = await api.post('/tickets/raise', toForm({ subject, description, project_id: category }, files));
       setDone(r);
       window.dispatchEvent(new Event('pt-ticket-created'));
     } catch (e) { setError(e); } finally { setBusy(false); }
@@ -44,6 +45,7 @@ export default function RaiseTicketModal({ onClose }) {
       <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : 'Raise ticket'}</button>
     </>}>
       <ErrorBox error={error} />
+      <Field label="Category" hint="The project it is about. Choose General if it is not about a project."><CategorySelect value={category} onChange={setCategory} /></Field>
       <Field label="Subject" hint="Optional. A short summary, e.g. “Printer on floor 2 offline”.">
         <input type="text" maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
       </Field>

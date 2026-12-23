@@ -7,6 +7,7 @@ import { resolveProject } from './projects.js';
 import { boardTickets, solveLinkedTickets } from './tickets.js';
 import { dueFor, noTimeline, dueDatesOn } from '../calendar.js';
 import { checkSprintMove, sprintState } from '../sprints.js';
+import { trashTask, restoreTask, purgeTask, purgeExpired, TRASH_DAYS } from '../trash.js';
 
 const norm = (v) => String(v ?? '').trim();
 const r = Router();
@@ -867,7 +868,28 @@ r.post('/work-packages/:id/timer', (req, res) => {
 r.delete('/work-packages/:id', (req, res) => {
   const wp = loadWp(req.params.id);
   need(req, 'wp.delete', wp.project_id);
-  run('DELETE FROM work_packages WHERE id = ?', wp.id);
+  const trash_id = trashTask(wp, req.user.id); // kept in the Trash for 30 days
+  res.json({ ok: true, trash_id });
+});
+
+// ---------- Trash: people who may delete tasks in a project see and restore that project's deleted tasks ----------
+r.get('/trash', (req, res) => {
+  purgeExpired();
+  const rows = all(`SELECT t.id, t.project_id, t.key, t.subject, t.status_name, t.assignee_name, t.deleted_at, u.name AS deleted_by_name,
+      p.name AS project_name, p.color AS project_color,
+      CAST(julianday(t.deleted_at, '+${TRASH_DAYS} days') - julianday('now') + 0.999 AS INTEGER) AS days_left
+    FROM trash t JOIN projects p ON p.id = t.project_id LEFT JOIN users u ON u.id = t.deleted_by ORDER BY t.deleted_at DESC, t.id DESC`)
+    .filter(t => can(req, 'wp.delete', t.project_id));
+  res.json({ rows, days: TRASH_DAYS, can_purge: !!req.user.is_admin });
+});
+r.post('/trash/:id/restore', (req, res) => {
+  const t = get('SELECT id, project_id FROM trash WHERE id = ?', req.params.id) || fail(404, 'This task is no longer in the Trash.');
+  need(req, 'wp.delete', t.project_id);
+  res.json(restoreTask(t.id, req.user.id));
+});
+r.delete('/trash/:id', (req, res) => {
+  if (!req.user.is_admin) fail(403, 'Only administrators can delete a task forever.');
+  purgeTask(Number(req.params.id));
   res.json({ ok: true });
 });
 

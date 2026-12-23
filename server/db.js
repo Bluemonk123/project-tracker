@@ -346,6 +346,8 @@ function migrate() {
   // a ticket converted into a task stays linked to it
   if (!all('PRAGMA table_info(tickets)').some(c => c.name === 'wp_id')) db.exec('ALTER TABLE tickets ADD COLUMN wp_id INTEGER REFERENCES work_packages(id) ON DELETE SET NULL');
   db.exec('CREATE INDEX IF NOT EXISTS idx_tickets_wp ON tickets(wp_id)');
+  // a ticket's category: a project, or "General" (the default, also for tickets that come by email)
+  if (!all('PRAGMA table_info(tickets)').some(c => c.name === 'project_id')) db.exec('ALTER TABLE tickets ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL');
   // tickets raised by email keep the email's Message-ID (so the same email is never added twice)
   if (!all('PRAGMA table_info(tickets)').some(c => c.name === 'email_message_id')) db.exec('ALTER TABLE tickets ADD COLUMN email_message_id TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_tickets_msgid ON tickets(email_message_id)');
@@ -828,6 +830,8 @@ export function ensureGeneralProject() {
     if (!cur || perms.length > cur.n) best.set(r.user_id, { role: r.role_id, n: perms.length });
   }
   for (const [uid, b] of best) run('INSERT OR IGNORE INTO project_members(project_id, user_id, role_id) VALUES(?,?,?)', g.id, uid, b.role);
+  // tickets without a category: the project of the task they became, else General
+  run('UPDATE tickets SET project_id = COALESCE((SELECT w.project_id FROM work_packages w WHERE w.id = tickets.wp_id), ?) WHERE project_id IS NULL', g.id);
   return g.id;
 }
 try { ensureGeneralProject(); } catch (e) { console.error('General project:', e.message); }

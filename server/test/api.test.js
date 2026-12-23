@@ -1725,3 +1725,67 @@ test('user board: Absent = leave days × daily capacity in the dates', async () 
   const u = ub.users.find(x => x.id === devMe.id);
   assert.equal(u.absent_days, 1.5); assert.equal(u.absent_hours, 1.5 * u.capacity);
 });
+
+test('trash: a deleted task is kept with everything on it, can be restored, and expires after 30 days', async () => {
+  const { get, all, run } = await import('../db.js');
+  const { purgeExpired } = await import('../trash.js');
+  const me = (await admin.get('/auth/me')).data.user;
+  const p = (await admin.post('/projects', { name: 'Trash P', identifier: 'TRS' })).data;
+  const parent = (await admin.post('/work-packages', { project_id: p.id, subject: 'Parent', assignee_id: me.id })).data;
+  const child = (await admin.post('/work-packages', { project_id: p.id, subject: 'Child', parent_id: parent.id })).data;
+  await admin.post(`/work-packages/${parent.id}/comments`, { notes: 'keep me' });
+  await admin.post(`/work-packages/${parent.id}/relations`, { to_id: child.id, type: 'relates' });
+  const fd = new FormData(); fd.append('container_type', 'wp'); fd.append('container_id', String(parent.id)); fd.append('file', new Blob(['x']), 'a.pdf');
+  assert.equal((await admin.post('/attachments', fd)).status, 201);
+  const te = run("INSERT INTO time_entries(project_id, wp_id, user_id, spent_on, hours) VALUES(?,?,?,date('now'),1.5)", p.id, parent.id, me.id).id;
+  const before = (await admin.get(`/work-packages/${parent.id}`)).data;
+  assert.equal((await dev.get('/trash')).data.rows.length, 0, 'no delete permission: nothing listed');
+  const del = await admin.del(`/work-packages/${parent.id}`); assert.equal(del.status, 200);
+  assert.equal((await admin.get(`/work-packages/${parent.id}`)).status, 404);
+  assert.equal(get('SELECT parent_id FROM work_packages WHERE id = ?', child.id).parent_id, null);
+  const row = (await admin.get('/trash')).data.rows.find(t => t.key === before.key);
+  assert.equal(row.days_left, 30); assert.equal(row.deleted_by_name, me.name);
+  const next = (await admin.post('/work-packages', { project_id: p.id, subject: 'Next' })).data;
+  assert.notEqual(next.key, before.key, 'its number is not used again');
+  assert.equal((await dev.post(`/trash/${row.id}/restore`, {})).status, 403);
+  assert.equal((await admin.post(`/trash/${row.id}/restore`, {})).status, 200);
+  const back = (await admin.get(`/work-packages/${parent.id}`)).data;
+  assert.equal(back.key, before.key); assert.equal(back.assignee_id, me.id); assert.equal(back.updated_at, before.updated_at);
+  assert.ok(back.journals.some(j => j.notes === 'keep me')); assert.equal(back.attachments.length, 1); assert.equal(back.children.length, 1);
+  assert.equal(back.relations.length, before.relations.length); assert.equal(back.stages.length, before.stages.length); assert.equal(back.spent_hours, 1.5);
+  assert.equal(get('SELECT wp_id FROM time_entries WHERE id = ?', te).wp_id, parent.id);
+  assert.equal((await admin.post(`/trash/${row.id}/restore`, {})).status, 404, 'only once');
+  // expires
+  await admin.del(`/work-packages/${parent.id}`);
+  const stored = get("SELECT stored_name FROM attachments WHERE container_type = 'wp' AND container_id = ?", parent.id).stored_name;
+  const file = path.join(tmp, 'uploads', stored); assert.ok(fs.existsSync(file));
+  run("UPDATE trash SET deleted_at = datetime('now', '-29 days')"); assert.equal(purgeExpired().removed, 0);
+  run("UPDATE trash SET deleted_at = datetime('now', '-31 days') WHERE wp_id = ?", parent.id); assert.equal(purgeExpired().removed, 1);
+  assert.ok(!fs.existsSync(file)); assert.equal(all('SELECT id FROM attachments WHERE container_id = ? AND container_type = ?', parent.id, 'wp').length, 0);
+  // delete forever: administrators only
+  await admin.del(`/work-packages/${next.id}`);
+  const n = (await admin.get('/trash')).data.rows.find(t => t.key === next.key);
+  assert.equal((await dev.del(`/trash/${n.id}`)).status, 403);
+  assert.equal((await admin.del(`/trash/${n.id}`)).status, 200);
+});
+
+test('ticket category: General by default (email too), or a project; changing it is logged', async () => {
+  const { get } = await import('../db.js');
+  const { ingestEmail } = await import('../routes/tickets.js');
+  const gen = get("SELECT id FROM projects WHERE identifier = 'GEN'").id;
+  const p = (await admin.post('/projects', { name: 'Cat P', identifier: 'CATP' })).data;
+  const raise = async (c, body) => { const fd = new FormData(); for (const [k, v] of Object.entries(body)) fd.append(k, String(v)); return c.post('/tickets/raise', fd); };
+  const a = await raise(admin, { description: 'no category', project_id: '' }); assert.equal(a.status, 201, JSON.stringify(a.data));
+  assert.equal(get('SELECT project_id FROM tickets WHERE ticket_no = ?', a.data.ticket_no).project_id, gen);
+  const b = await raise(admin, { description: 'about a project', project_id: p.id });
+  assert.equal(get('SELECT project_id FROM tickets WHERE ticket_no = ?', b.data.ticket_no).project_id, p.id);
+  assert.equal((await raise(outsider, { description: 'x', project_id: p.id })).status >= 400, true, 'not a project they cannot see');
+  const m = ingestEmail({ fromEmail: 'someone@else.com', fromName: 'S', subject: 'By mail', text: 'hello', rawText: 'hello', messageId: '<cat-1@x>', headers: {}, references: [], attachments: [] });
+  assert.equal(m.action, 'created', JSON.stringify(m)); assert.equal(get('SELECT project_id FROM tickets WHERE ticket_no = ?', m.ticket_no).project_id, gen);
+  const no = b.data.ticket_no;
+  let t = (await admin.get(`/tickets/${no}`)).data; assert.equal(t.ticket.category_name, 'Cat P'); assert.equal(t.options.categories[0].name, 'General');
+  assert.equal((await admin.patch(`/tickets/${no}`, { project_id: gen })).status, 200);
+  t = (await admin.get(`/tickets/${no}`)).data; assert.equal(t.ticket.category_name, 'General');
+  assert.ok(t.messages.some(m => m.body === 'Category changed from Cat P to General'));
+  assert.ok((await admin.get('/ticket-board?card=total')).data.rows.find(x => x.ticket_no === no).category_name === 'General');
+});

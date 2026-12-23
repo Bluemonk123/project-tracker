@@ -12,6 +12,7 @@ import { inboundDue, scheduleInbound } from './inbound.js';
 import { autoCutoff } from './timers.js';
 import { flushNotificationEmails } from './notifymail.js';
 import { returnLeftovers } from './sprintLeftovers.js';
+import { purgeExpired } from './trash.js';
 
 // Keep a daily copy of the database; prune to the newest 14 automatic backups.
 export function autoBackup() {
@@ -33,10 +34,11 @@ export async function runDueJobs() {
     let sprints; try { sprints = returnLeftovers(); } catch (e) { sprints = { ok: false, error: e.message }; }
     let timers; try { timers = { paused_at_cutoff: autoCutoff(Date.now(), { force: true }) }; } catch (e) { timers = { ok: false, error: e.message }; }
     const backup = autoBackup();
+    let trash; try { trash = purgeExpired(); } catch (e) { trash = { ok: false, error: e.message }; } // deleted tasks older than 30 days
     const copy = await copyDue();
     const mailbox = await inboundDue();
     const notifications = await flushNotificationEmails().catch(e => ({ ok: false, error: e.message }));
-    return { sprints, timers, backup, copy, mailbox, notifications };
+    return { sprints, timers, backup, trash, copy, mailbox, notifications };
   })();
   try { return await running; } finally { running = null; }
 }
@@ -47,6 +49,9 @@ export function startTimers() {
   if (timersDisabled()) { console.log('  Background timers are off (DISABLE_TIMERS). Call /api/cron from the host\'s cron jobs.'); return; }
   setTimeout(autoBackup, 10_000);
   setInterval(autoBackup, 6 * 3600 * 1000).unref();
+  const emptyTrash = () => { try { purgeExpired(); } catch (e) { console.error('Emptying the Trash failed:', e.message); } };
+  setTimeout(emptyTrash, 20_000);
+  setInterval(emptyTrash, 6 * 3600 * 1000).unref();
   scheduleCopies();
   scheduleInbound();
   setInterval(() => { flushNotificationEmails().catch(() => {}); }, 60_000).unref();

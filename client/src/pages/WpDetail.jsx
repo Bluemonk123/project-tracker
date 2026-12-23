@@ -292,10 +292,10 @@ function Journal({ j, label, canEditOwn, onSaved }) {
     <div className="journal" id={`j${j.id}`}>
       <Avatar id={j.user_id} name={j.user_name || (j.user_id ? 'Someone' : 'System')} size="sm" />
       <div className="body">
-        <div className="meta"><b>{j.user_name || (j.user_id ? 'Someone' : 'System')}</b> {created ? 'created this task' : j.kind === 'note' ? 'added a solution note' : j.notes && !Object.keys(changes).length ? 'commented' : 'made changes'} <span title={fmtDateTime(j.created_at)}>{timeAgo(j.created_at)}</span>
+        <div className="meta"><b>{j.user_name || (j.user_id ? 'Someone' : 'System')}</b> {created ? 'created this task' : changes.restored ? 'restored this task from the Trash' : j.kind === 'note' ? 'added a solution note' : j.notes && !Object.keys(changes).length ? 'commented' : 'made changes'} <span title={fmtDateTime(j.created_at)}>{timeAgo(j.created_at)}</span>
           {canEditOwn && j.user_id === user.id && j.notes && !editing && <button className="btn sm ghost" style={{ height: 22, marginLeft: 6 }} onClick={() => setEditing(true)}>Edit</button>}
         </div>
-        {!created && Object.keys(changes).length > 0 && (
+        {!created && !changes.restored && Object.keys(changes).length > 0 && (
           <ul className="changes">
             {Object.entries(changes).map(([k, [from, to]]) => (
               <li key={k}>
@@ -402,8 +402,8 @@ export default function WpDetail({ wpId, embedded = false, onClose, onChanged })
     if (await run(() => api.post(`/work-packages/${wp.id}/comments`, { notes: comment }))) { setComment(''); reload(); }
   };
   const del = async () => {
-    if (!await confirmDialog({ title: `Delete ${wp.key}?`, message: `“${wp.subject}” and its comments and time links will be removed. Child items stay but lose their parent.`, confirmLabel: 'Delete', danger: true })) return;
-    if (await run(() => api.del(`/work-packages/${wp.id}`), 'Task deleted')) nav(`/projects/${wp.project_identifier}/work-packages`);
+    if (!await confirmDialog({ title: `Delete ${wp.key}?`, message: `“${wp.subject}” moves to the Trash with its comments and files. It can be restored from there for 30 days.`, confirmLabel: 'Move to Trash', danger: true })) return;
+    if (await run(() => api.del(`/work-packages/${wp.id}`), 'Moved to the Trash')) nav(`/projects/${wp.project_identifier}/work-packages`);
   };
   const toggleWatch = async () => {
     if (wp.watching) await run(() => api.del(`/work-packages/${wp.id}/watchers/${user.id}`));
