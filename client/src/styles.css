@@ -1104,8 +1104,19 @@ textarea.wp-title { display: block; resize: none; overflow: hidden; field-sizing
 .sp-table tbody tr[draggable]:active { cursor: grabbing; }
 .sp-table td.subject { max-width: 300px; }
 .sp-table td.subject a { display: block; }
+.sp-table td.sp-requestor { max-width: 130px; }
 .sp-table th, .sp-table td { padding-left: 8px; padding-right: 8px; }
 @media (max-width: 1599px) { .sp-table .sp-opt { display: none; } }
+/* laptop widths: the sprint shows as its code (name on hover) so Requestor and Assignee stay in view */
+@media (min-width: 1101px) and (max-width: 1599px) {
+  .sp-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+  .sp-table .sp-sprint-label { display: none; }
+  .sp-sprints .sp-sprint-head { flex-wrap: wrap; }
+  .sp-sprints .sp-sprint-toggle { flex: 1 0 100%; }
+  .sp-table td.subject { max-width: 200px; }
+  .sp-table th, .sp-table td { padding-left: 6px; padding-right: 6px; }
+  .sp-table td.sp-requestor { max-width: 110px; }
+}
 .sp-unpicked { display: inline-block; font-size: 11.5px; font-weight: 650; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
   color: var(--ink-2); background: var(--sunken); border: 1px dashed var(--line); }
 .sp-unpicked.soft { font-weight: 550; color: var(--ink-3); }
@@ -1152,7 +1163,7 @@ textarea.wp-title { display: block; resize: none; overflow: hidden; field-sizing
 .wp-sprint-select.planned { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 @media (max-width: 640px) { .kb-sprint-pick select { max-width: 100%; } .kb-sprint-pick { flex: 1 1 100%; } }
 .sp-filters { padding: 0; margin-bottom: 12px; }
-.sp-tabs { display: flex; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line-2); overflow-x: auto; margin-bottom: 10px; }
+.sp-tabs { display: flex; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line-2); overflow-x: auto; overflow-y: hidden; margin-bottom: 10px; }
 .sp-tabs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 8px 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; margin-bottom: -1px; }
 .sp-tabs button:hover { color: var(--ink); }
 .sp-tabs button.active { color: var(--ink); border-bottom-color: var(--accent); }

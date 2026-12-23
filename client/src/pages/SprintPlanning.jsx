@@ -458,12 +458,12 @@ export default function SprintPlanning() {
               <thead>
                 <tr>
                   <th style={{ width: 34 }}><input type="checkbox" checked={allSel} aria-label="Select all" onChange={() => setSelected(allSel ? [] : rows.map(r => r.id))} /></th>
-                  <th>ID</th><th>Type</th><th>Subject</th><th>Stage</th><th>Sprint</th><th>Assignee</th>
+                  <th>ID</th><th>Type</th><th>Subject</th><th>Stage</th><th>Sprint</th><th className="hide-sm">Requestor</th><th>Assignee</th>
                   <th className="hide-sm">Priority</th><th className="hide-sm sp-opt">Version</th><th className="hide-sm sp-opt">Location</th>{meta?.due_dates !== false && <th className="hide-sm sp-opt">Due</th>}
                 </tr>
               </thead>
               <tbody>
-                {up.loading && !up.data && <tr><td colSpan={11}><Loading /></td></tr>}
+                {up.loading && !up.data && <tr><td colSpan={12}><Loading /></td></tr>}
                 {rows.map(r => (
                   <tr key={r.id} className={selected.includes(r.id) ? 'selected' : ''} draggable onDragStart={(e) => dragStart(e, r.id)}
                     title="Drag onto a sprint (selected tasks move together)">
@@ -478,7 +478,8 @@ export default function SprintPlanning() {
                     <td>{r.sprint_id
                       ? <span className="sp-stage-pill" style={{ '--sc': r.status_color }} title={r.status_name}>{STAGE_NAME[r.board_column] || r.status_name}</span>
                       : <span className="sp-unpicked" title={`On the Sprint Board: ${STAGE_NAME[r.board_column] || r.status_name}`}>Unpicked task</span>}</td>
-                    <td>{r.sprint_id ? <span className="sp-sprint-tag ellipsis" title={`${sprintCode(r.sprint_id)} · ${r.sprint_name}`}><span className="sp-code">{sprintCode(r.sprint_id)}</span> {r.sprint_name}</span> : <span className="sp-unpicked soft">Unpicked</span>}</td>
+                    <td>{r.sprint_id ? <span className="sp-sprint-tag ellipsis" title={`${sprintCode(r.sprint_id)} · ${r.sprint_name}`}><span className="sp-code">{sprintCode(r.sprint_id)}</span> <span className="sp-sprint-label">{r.sprint_name}</span></span> : <span className="sp-unpicked soft">Unpicked</span>}</td>
+                    <td className="hide-sm sp-requestor ellipsis" title={r.requested_by || undefined}>{r.requested_by || <span className="muted">—</span>}</td>
                     <td><Person id={r.assignee_id} name={r.assignee_name} /></td>
                     <td className="hide-sm"><Priority name={r.priority_name} color={r.priority_color} position={r.priority_position} /></td>
                     <td className="hide-sm sp-opt small soft ellipsis" style={{ maxWidth: 120 }}>{r.version_name || '—'}</td>
