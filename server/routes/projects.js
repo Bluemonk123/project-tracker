@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { get, all, run, tx } from '../db.js';
+import { ensureGeneralProject } from '../db.js';
 import { need, can, fail, visibleProjectIds, projectPerms, guardAdminRoles, parseList } from '../access.js';
 import { requireText, dateOrNull, updateSet, notify, todayISO } from '../util.js';
 import { positionsFor, setPosition, removeUserFromPositions, POSITIONS } from '../positions.js';
@@ -232,6 +233,7 @@ r.post('/projects/:pid/members', (req, res) => {
       const r1 = run('INSERT OR IGNORE INTO project_members(project_id, user_id, role_id, occupancy) VALUES(?,?,?,?)', p.id, uid, roleFor(uid), occupancy);
       added += r1.changes;
     }
+    ensureGeneralProject(); // people who can create tasks also join "General"
   });
   notify(userIds, { actorId: req.user.id, projectId: p.id, reason: 'member_added', message: `${req.user.name} added you to ${p.name}` });
   res.status(201).json({ added });

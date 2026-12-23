@@ -81,7 +81,7 @@ test('projects, members and visibility', async () => {
   assert.equal((await dev.post('/projects', { name: 'Nope', identifier: 'NOPE' })).status, 403);
   r = await admin.post(`/projects/${ids.project}/members`, { team_id: ids.team, role_id: ids.devRole });
   assert.equal(r.data.added, 1);
-  assert.equal((await dev.get('/projects')).data.length, 1);
+  assert.equal((await dev.get('/projects')).data.filter(p => p.identifier !== 'GEN').length, 1); // (+ General)
   assert.equal((await outsider.get('/projects')).data.length, 0);
   assert.equal((await outsider.get(`/projects/${ids.project}`)).status, 403);
   r = await dev.get('/projects/CRM');
@@ -211,7 +211,7 @@ test('wiki, dashboard, reports, search, backups', async () => {
   assert.equal(r.status, 200);
   assert.ok(r.data.myWork.length >= 1);
   r = await admin.get('/reports/portfolio');
-  assert.equal(r.data.projects.length, 1);
+  assert.equal(r.data.projects.filter(p => p.identifier !== 'GEN').length, 1);
   r = await admin.get('/reports/workload');
   assert.ok(r.data.find(x => x.name === 'Dev One').open_count >= 1);
   r = await admin.get('/search?q=login');
@@ -1623,6 +1623,15 @@ test('work timer: 10 PM IST day cut-off pauses a running timer and counts hours 
     // resuming starts a new stretch
     assert.equal((await admin.post(`/work-packages/${w.id}/timer`, { action: 'resume' })).data.timer.state, 'running');
   } finally { process.env.TIMER_CUTOFF_HOUR = 'off'; }
+});
+
+test('General project: exists for work outside projects, and everyone who can create tasks is a member', async () => {
+  const list = (await dev.get('/projects')).data;
+  const g = list.find(p => p.identifier === 'GEN');
+  assert.ok(g, 'a team member sees General'); assert.equal(g.name, 'General');
+  const w = await dev.post('/work-packages', { project_id: g.id, subject: 'Office printer setup' });
+  assert.equal(w.status, 201, JSON.stringify(w.data));
+  { const o = (await outsider.get('/projects')).data; assert.ok(!Array.isArray(o) || o.every(p => p.identifier !== 'GEN'), 'someone in no project does not get it'); }
 });
 
 test('timelines: off for roles until given, admin sees tasks with estimated and spent hours and totals', async () => {

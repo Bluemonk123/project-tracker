@@ -811,6 +811,27 @@ function migrate() {
 }
 migrate();
 
+// "General" project (code GEN) for work that belongs to no project: tracked on the boards, sprints, timers and
+// reports like any task. Everyone who can create tasks somewhere is a member, with their best role there.
+export function ensureGeneralProject() {
+  let g = get("SELECT id FROM projects WHERE identifier = 'GEN' COLLATE NOCASE");
+  if (!g) {
+    g = { id: run("INSERT INTO projects(name, identifier, description, color, status) VALUES('General', 'GEN', 'Work that is not part of any project: tracked on the boards, sprints and reports like any task.', '#64748B', 'not_set')").id };
+  }
+  const rows = all(`SELECT pm.user_id, pm.role_id, r.permissions FROM project_members pm JOIN roles r ON r.id = pm.role_id JOIN users u ON u.id = pm.user_id
+                    WHERE pm.project_id <> ? AND u.status = 'active'`, g.id);
+  const best = new Map();
+  for (const r of rows) {
+    let perms = []; try { perms = JSON.parse(r.permissions || '[]'); } catch { /* ignore */ }
+    if (!perms.includes('wp.create')) continue;
+    const cur = best.get(r.user_id);
+    if (!cur || perms.length > cur.n) best.set(r.user_id, { role: r.role_id, n: perms.length });
+  }
+  for (const [uid, b] of best) run('INSERT OR IGNORE INTO project_members(project_id, user_id, role_id) VALUES(?,?,?)', g.id, uid, b.role);
+  return g.id;
+}
+try { ensureGeneralProject(); } catch (e) { console.error('General project:', e.message); }
+
 // Remove expired sessions on start
 run("DELETE FROM sessions WHERE expires_at < datetime('now')");
 
