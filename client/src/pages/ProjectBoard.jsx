@@ -13,7 +13,7 @@ import { StatusTag, TechModal } from './project/Technologies.jsx';
 export default function ProjectBoard() {
   const { projects } = useApp();
   const [params, setParams] = useSearchParams();
-  const list = projects.filter(p => !p.archived);
+  const list = projects.filter(p => !p.archived).sort((a, b) => (a.identifier === 'GEN') - (b.identifier === 'GEN')); // General always last
   const key = params.get('p');
   const current = list.find(p => p.identifier === key) || list[0];
   return (
