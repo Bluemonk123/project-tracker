@@ -464,7 +464,7 @@ export default function KanbanBoard({ project }) {
           )}
           {sprint?.state === 'planned' && sprint.can_manage && <SprintSchedule s={sprint} onChanged={() => { sl.reload(); reload(); }} />}
           <span className="spacer" />
-          {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={14} />End now</button>}
+          {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm danger solid sp-end-btn" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={14} />End now</button>}
           {sprint?.state === 'ended' && sprint.can_end && sprint.open_count > 0 && <button type="button" className="btn sm" onClick={() => setEnding(true)} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {sprint.open_count} unfinished</button>}
           <BoardSwitch current="sprint" />
         </div>

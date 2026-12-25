@@ -7,7 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useApp, useLoad } from '../context.jsx';
 import Icon from '../components/Icon.jsx';
-import { Loading, ErrorBox, Modal, Field, TypeLabel, Priority, Due, Person, Key, useAsync, MoreMenu, Avatar } from '../components/ui.jsx';
+import { Loading, ErrorBox, Modal, Field, TypeLabel, Priority, Due, Person, Key, useAsync, confirmDialog, MoreMenu, Avatar } from '../components/ui.jsx';
 import { LOCATIONS } from './WpDetail.jsx';
 import { fmtDate, today, diffDays, fmtHours } from '../lib/format.js';
 import UploadTasksModal from './UploadTasks.jsx';
@@ -192,12 +192,17 @@ export function SprintSchedule({ s, onChanged }) {
   const [busy, run] = useAsync();
   const save = async (body, msg) => { const r = await run(() => api.patch(`/sprints/${s.id}`, body), msg); if (r) onChanged?.(r); };
   const t = today();
+  const endNow = async () => {
+    const ok = await confirmDialog({ title: `End ${sprintCode(s.id)} ${s.name} now?`, danger: true, confirmLabel: 'Yes, end it today', cancelLabel: 'No, go back',
+      message: `This sprint has not started yet. If you continue, it runs today only and ends tonight.` });
+    if (ok) save({ end_now: true }, `${s.name} runs today only`);
+  };
   return (
     <span className="sp-schedule">
       <label><span>Start day</span><input type="date" value={s.start_date} max={s.end_date} disabled={busy} onChange={(e) => e.target.value && save({ start_date: e.target.value }, 'Start day saved')} /></label>
       <label><span>End day</span><input type="date" value={s.end_date} min={s.start_date < t ? t : s.start_date} disabled={busy} onChange={(e) => e.target.value && save({ end_date: e.target.value }, 'End day saved')} /></label>
       <button type="button" className="btn sm" disabled={busy} onClick={() => save({ start_now: true }, `${s.name} started today`)} title="The sprint starts today"><Icon name="play" size={13} />Start now</button>
-      <button type="button" className="btn sm" disabled={busy} onClick={() => save({ end_now: true }, `${s.name} runs today only`)} title="The sprint ends today (it starts today if it was later)"><Icon name="stop" size={13} />End now</button>
+      <button type="button" className="btn sm danger solid sp-end-btn" disabled={busy} onClick={endNow} title="The sprint ends today (it starts today if it was later)"><Icon name="stop" size={13} />End now</button>
     </span>
   );
 }
@@ -645,7 +650,7 @@ function SprintGroup({ s, open, onToggle, focused, tasks, over, isAdmin, withPro
           <span className={`sp-state ${s.state}`}>{SPRINT_STATE[s.state]}</span>
         </button>
         <span className="spacer" />
-        {s.state === 'current' && onEnd && s.can_end && <button type="button" className="btn xs" onClick={onEnd} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
+        {s.state === 'current' && onEnd && s.can_end && <button type="button" className="btn xs danger solid sp-end-btn" onClick={onEnd} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
         {s.state === 'ended' && onEnd && s.can_end && s.open_count > 0 && <button type="button" className="btn xs" onClick={onEnd} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {s.open_count} unfinished</button>}
         <MoreMenu label={`More for ${s.name}`}>
           <a className="menu-item" href={exportUrl}><Icon name="download" size={15} />Export tasks</a>
@@ -735,17 +740,20 @@ export function EndModal({ s, open, others, onClose, onDone }) {
   const targets = [...others].filter(o => o.id !== s.id && o.state !== 'ended')
     .sort((a, b) => (a.state === 'current' ? 0 : 1) - (b.state === 'current' ? 0 : 1) || String(b.start_date).localeCompare(String(a.start_date)));
   const [to, setTo] = useState(targets[0] ? String(targets[0].id) : 'upcoming');
+  const [sure, setSure] = useState(false); // ending a running sprint needs a tick first, so a stray click or Enter does nothing
   const [busy, run] = useAsync();
   const go = async () => {
+    if (!ended && !sure) return;
     const r = ended
       ? await run(() => api.post(`/sprints/${s.id}/move-open`, { move_to: to }), 'Unfinished tasks moved')
       : await run(() => api.post(`/sprints/${s.id}/end`, { move_to: to }), `${s.name} ended`);
     if (r) onDone();
   };
   return (
-    <Modal title={ended ? `Unfinished tasks of ${s.name}` : `End ${s.name}`} onClose={onClose} onSubmit={go}
-      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || (ended && !open)}>{ended ? 'Move tasks' : 'End sprint'}</button></>}>
-      <p className="small">{ended ? 'This sprint has ended. ' : 'The sprint ends today. '}{open ? <><b>{open}</b> of its tasks {open > 1 ? 'are' : 'is'} not finished.</> : 'All its tasks are finished.'}</p>
+    <Modal title={ended ? `Unfinished tasks of ${s.name}` : `End ${sprintCode(s.id)} ${s.name} now?`} onClose={onClose} onSubmit={go}
+      footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className={`btn ${ended ? 'primary' : 'danger solid sp-end-btn'}`} disabled={busy || (ended ? !open : !sure)}>{ended ? 'Move tasks' : 'End sprint'}</button></>}>
+      {!ended && <div className="sp-end-warn small" role="alert"><b>This ends the sprint for everyone, right away.</b> After that, only an administrator can change its tasks.</div>}
+      <p className="small">{ended ? 'This sprint has ended. ' : ''}{open ? <><b>{open}</b> of its tasks {open > 1 ? 'are' : 'is'} not finished.</> : 'All its tasks are finished.'}</p>
       {open > 0 && (
         <>
           <Field label="Where should the unfinished tasks go?">
@@ -758,6 +766,7 @@ export function EndModal({ s, open, others, onClose, onDone }) {
           <p className="xs muted" style={{ margin: 0 }}>Tasks keep their stage (New, Picked, In-Progress, Testing). Closed and Rejected tasks stay in {s.name}.</p>
         </>
       )}
+      {!ended && <label className="sp-end-sure"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>Yes, I want to end <b>{sprintCode(s.id)} {s.name}</b> now</span></label>}
     </Modal>
   );
 }

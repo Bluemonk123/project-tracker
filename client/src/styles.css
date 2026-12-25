@@ -2141,3 +2141,10 @@ a.ov-qt:hover { box-shadow: 0 2px 10px rgba(0,0,0,.06); }
 .show-sm { display: none; }
 @media (max-width: 760px) { .show-sm { display: inline; } }
 @media (max-width: 760px) { .trash-table td.subject { max-width: 130px; } }
+/* ending a sprint: a red button, and a warning with a tick before it goes through */
+.btn.sp-end-btn { font-weight: 700; }
+.btn.sp-end-btn:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #fff; filter: brightness(.9); }
+.sp-end-warn { padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--danger); border-left-width: 4px; border-radius: 7px; }
+.sp-end-warn b { color: var(--danger); }
+.sp-end-sure { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); cursor: pointer; }
+.sp-end-sure input { margin-top: 3px; }
