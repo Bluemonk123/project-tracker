@@ -134,31 +134,46 @@ function WeekView({ project, userFilter }) {
   );
 }
 
-// Timers left running overnight before the 10 PM cut-off existed: check the list, then cut the ticked ones.
+// Too many hours: timers left on overnight and days over the limit. Check the list, change the hours if needed, save the ticked ones.
 const istStamp = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-function OvernightModal({ onClose, onDone }) {
-  const { data, loading, error } = useLoad(() => api.get('/time-entries/overnight'), []);
-  const [sel, setSel] = useState(null);
+function HoursCheckModal({ onClose, onDone }) {
+  const [limit, setLimit] = useState(10);
+  const [person, setPerson] = useState('');
+  const { data, loading, error } = useLoad(() => api.get('/time-entries/overnight' + qs({ limit })), [limit]);
+  const [ticks, setTicks] = useState({});
+  const [edits, setEdits] = useState({});
   const [busy, run] = useAsync();
-  const rows = data?.rows || [];
-  const on = sel || new Set(rows.filter(r => r.overnight).map(r => r.id));
-  const toggle = (id) => { const n = new Set(on); if (n.has(id)) n.delete(id); else n.add(id); setSel(n); };
-  const save = async () => { if (await run(() => api.post('/time-entries/overnight', { ids: [...on] }), `${on.size} cut to the day cut-off`)) { onDone(); onClose(); } };
+  const all = data?.rows || [];
+  const people = [...new Map(all.map(r => [r.user_id, r.user_name])).entries()];
+  const rows = person ? all.filter(r => String(r.user_id) === person) : all;
+  const on = (r) => ticks[r.key] ?? r.tick;
+  const val = (r) => edits[r.key] ?? String(r.suggested);
+  const good = (r) => val(r) !== '' && Number(val(r)) >= 0 && Number(val(r)) < r.hours;
+  const chosen = rows.filter(on);
+  const why = (r) => (r.kind === 'day' ? `${fmtHours(r.day_total)} on this day${r.by_hand ? ', typed by hand' : ''}`
+    : `${istStamp(r.started_at)} to ${istStamp(r.ended_at)}${r.kind === 'paused' ? ', with pauses' : ''}`);
+  const save = async () => { if (await run(() => api.post('/time-entries/overnight', { limit, items: chosen.map(r => ({ key: r.key, hours: Number(val(r)) })) }), `${chosen.length} corrected`)) { onDone(); onClose(); } };
   return (
-    <Modal wide title="Overnight timers" onClose={onClose} onSubmit={save} footer={<>
+    <Modal wide title="Fix long hours" onClose={onClose} onSubmit={save} footer={<>
       <button type="button" className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" disabled={busy || !on.size}>Cut {on.size} to the cut-off</button>
+      <button className="btn primary" disabled={busy || !chosen.length || !chosen.every(good)}>Save {chosen.length} ticked</button>
     </>}>
-      <p className="soft small" style={{ marginTop: 0 }}>Timers that ran past the day cut-off: 10 PM, or 2 AM if started after 10 PM. The ones still running after 2 AM are ticked. If someone really worked the next day on the same timer, untick it, or cut it and add those hours by hand.</p>
+      <p className="soft small" style={{ marginTop: 0 }}>Timers left on past 10 PM are cut to 10 PM (2 AM if started after 10 PM), and the sure ones are ticked. The other rows need your check: change <b>Should be</b> if needed, then tick them.</p>
+      <div className="row wrap" style={{ marginBottom: 10 }}>
+        <select value={person} onChange={(e) => setPerson(e.target.value)} style={{ width: 'auto' }} aria-label="Person"><option value="">Everyone</option>{people.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+        <select value={limit} onChange={(e) => setLimit(Number(e.target.value))} style={{ width: 'auto' }} aria-label="Day limit">{[8, 10, 12].map(n => <option key={n} value={n}>Days over {n} h</option>)}</select>
+      </div>
       <ErrorBox error={error} />
-      {loading && !data ? <Loading /> : !rows.length ? <Empty title="No overnight timers">Every logged timer is within the cut-off.</Empty> : (
-        <div className="table-wrap"><table className="table compact">
-          <thead><tr><th><input type="checkbox" aria-label="Tick all" checked={rows.every(r => on.has(r.id))} onChange={(e) => setSel(new Set(e.target.checked ? rows.map(r => r.id) : []))} /></th>
-            <th>Person</th><th>Task</th><th>Started</th><th>Stopped</th><th className="num">Hours now</th><th className="num">After</th></tr></thead>
+      {loading && !data ? <Loading /> : !rows.length ? <Empty title="No long hours">Every day is within the limit and no timer ran past the cut-off.</Empty> : (
+        <div className="table-wrap" style={{ maxHeight: '52vh', overflowY: 'auto' }}><table className="table compact">
+          <thead><tr><th><input type="checkbox" aria-label="Tick all" checked={rows.every(on)} onChange={(e) => setTicks({ ...ticks, ...Object.fromEntries(rows.map(r => [r.key, e.target.checked])) })} /></th>
+            <th>Person</th><th>Task</th><th>Day</th><th>Why</th><th className="num">Now</th><th className="num">Should be</th></tr></thead>
           <tbody>{rows.map(r => (
-            <tr key={r.id}><td><input type="checkbox" aria-label={`${r.user_name} ${r.wp_key}`} checked={on.has(r.id)} onChange={() => toggle(r.id)} /></td>
-              <td>{r.user_name}</td><td><b>{r.wp_key}</b> {r.subject}</td><td>{istStamp(r.started_at)}</td><td>{istStamp(r.ended_at)}</td>
-              <td className="num text-danger">{fmtHours(r.hours)}</td><td className="num"><b>{fmtHours(r.new_hours)}</b></td></tr>))}</tbody>
+            <tr key={r.key}><td><input type="checkbox" aria-label={`${r.user_name} ${r.wp_key || ''}`} checked={on(r)} onChange={() => setTicks({ ...ticks, [r.key]: !on(r) })} /></td>
+              <td>{r.user_name}</td><td>{r.wp_key ? <><b>{r.wp_key}</b> {r.subject}</> : r.subject}</td><td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.day)}</td><td className="small soft">{why(r)}</td>
+              <td className="num text-danger">{fmtHours(r.hours)}</td>
+              <td className="num"><input type="number" min="0" max={r.hours} step="0.01" value={val(r)} aria-label="Should be" style={{ width: 78, height: 28, textAlign: 'right' }}
+                onChange={(e) => { setEdits({ ...edits, [r.key]: e.target.value }); setTicks({ ...ticks, [r.key]: true }); }} /></td></tr>))}</tbody>
         </table></div>
       )}
     </Modal>
@@ -311,9 +326,9 @@ export default function Time({ project }) {
             <option value="">My timesheet</option>{activeUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         )}
-        {!project && !!user.is_admin && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => setOvernight(true)}><Icon name="clock" />Overnight timers</button>}
+        {!project && !!user.is_admin && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => setOvernight(true)}><Icon name="clock" />Fix long hours</button>}
       </div>
-      {overnight && <OvernightModal onClose={() => setOvernight(false)} onDone={() => setVer(v => v + 1)} />}
+      {overnight && <HoursCheckModal onClose={() => setOvernight(false)} onDone={() => setVer(v => v + 1)} />}
       {tab === 'week' ? <WeekView key={ver} project={project} userFilter={person || undefined} /> : tab === 'tasks' ? <TaskHours project={project} /> : tab === 'calendar' ? <WorkCalendar /> : tab === 'leave' ? <LeaveCalendar /> : <Report project={project} />}
     </div>
   );

@@ -130,16 +130,17 @@ r.delete('/time-entries/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// Old timers that ran overnight (before the 10 PM cut-off existed): admins check the list, then cut the ticked ones.
+// Too many hours (timers left on overnight, days over the limit): admins check the list, then save the ticked ones.
+const dayLimit = (v) => { const n = Number(v); return n >= 4 && n <= 24 ? n : 10; };
 r.get('/time-entries/overnight', (req, res) => {
   if (!req.user.is_admin) fail(403, 'Only an administrator can do this.');
-  res.json({ rows: findOvernight() });
+  res.json({ rows: findOvernight({ limit: dayLimit(req.query.limit) }) });
 });
 r.post('/time-entries/overnight', (req, res) => {
   if (!req.user.is_admin) fail(403, 'Only an administrator can do this.');
-  const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : [];
-  if (!ids.length) fail(400, 'Tick at least one row.');
-  res.json(cutOvernight(ids, req.user.id, req.ip));
+  const items = Array.isArray(req.body.items) ? req.body.items.filter(x => x && x.key && x.hours !== '' && x.hours != null) : [];
+  if (!items.length) fail(400, 'Tick at least one row.');
+  res.json(cutOvernight(items, { limit: dayLimit(req.body.limit), actorId: req.user.id, ip: req.ip }));
 });
 
 export default r;

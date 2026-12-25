@@ -1602,41 +1602,54 @@ test('sprints: selected tasks can go into any running sprint; their project join
   assert.ok(list.find(x => x.id === sp.id).project_ids.includes(b.id), 'the project joined the sprint');
 });
 
-test('overnight timers: old stretches that ran past 10 PM are listed, and only the ticked ones are cut', async () => {
+test('fix long hours: every old way of saving timer hours is found, suggestions are right, only ticked rows change', async () => {
   const { run, get, all } = await import('../db.js');
   process.env.TIMER_CUTOFF_HOUR = '22';
   try {
     const p = (await admin.post('/projects', { name: 'Overnight', identifier: 'OVNT' })).data;
-    const me = (await admin.get('/auth/me')).data.user;
-    const mk = async (subject, from, to, parts, comment = 'Work timer') => { // times in UTC; parts = [IST day, hours]
-      const w = (await admin.post('/work-packages', { project_id: p.id, subject, assignee_id: me.id })).data;
-      const ids = parts.map(([d, h]) => run('INSERT INTO time_entries(project_id, wp_id, user_id, spent_on, hours, activity, comment, created_at) VALUES(?,?,?,?,?,?,?,?)', p.id, w.id, me.id, d, h, 'Development', comment, to).id);
-      const secs = (Date.parse(`${to.replace(' ', 'T')}Z`) - Date.parse(`${from.replace(' ', 'T')}Z`)) / 1000;
-      run("INSERT INTO wp_timers(wp_id, user_id, project_id, state, started_at, seconds, stopped_at, hours, time_entry_id) VALUES(?,?,?,'stopped',?,?,?,?,?)", w.id, me.id, p.id, `${from.replace(' ', 'T')}.000Z`, secs + 3600, `${to.replace(' ', 'T')}.000Z`, secs / 3600 + 1, ids.at(-1));
-      return w.id;
+    let n = 0;
+    // each case has its own person, so days don't add up. Times in UTC; parts = [day, hours]; timer = [start, seconds]
+    const mk = async (from, to, parts, { comment = 'Work timer', secs, uid } = {}) => {
+      const u = uid || run("INSERT INTO users(name, email, password_hash) VALUES(?,?,'x')", `Night ${++n}`, `night${n}@x.local`).id;
+      const w = (await admin.post('/work-packages', { project_id: p.id, subject: `case ${n}` })).data;
+      const ids = parts.map(([d, h]) => run('INSERT INTO time_entries(project_id, wp_id, user_id, spent_on, hours, activity, comment, created_at) VALUES(?,?,?,?,?,?,?,?)', p.id, w.id, u, d, h, 'Development', comment, to).id);
+      const s = secs ?? (Date.parse(`${to.replace(' ', 'T')}Z`) - Date.parse(`${from.replace(' ', 'T')}Z`)) / 1000;
+      if (comment !== 'note') run("INSERT INTO wp_timers(wp_id, user_id, project_id, state, started_at, seconds, stopped_at, hours, time_entry_id) VALUES(?,?,?,'stopped',?,?,?,?,?)", w.id, u, p.id, `${from.replace(' ', 'T')}.000Z`, s, `${to.replace(' ', 'T')}.000Z`, s / 3600, ids.at(-1));
+      return { w: w.id, u };
     };
-    const night = await mk('whole night', '2026-12-10 12:30:00', '2026-12-11 04:00:00', [['2026-12-10', 6], ['2026-12-11', 9.5]]); // 6 PM → 9:30 AM
-    const late = await mk('late start', '2026-12-10 17:30:00', '2026-12-11 04:00:00', [['2026-12-10', 1], ['2026-12-11', 9.5]]); // 11 PM → 9:30 AM
-    const bit = await mk('till 10:45 PM', '2026-12-10 14:30:00', '2026-12-10 17:15:00', [['2026-12-10', 2.75]]);
-    const day = await mk('normal day', '2026-12-10 05:30:00', '2026-12-10 08:30:00', [['2026-12-10', 3]]);
-    const hand = await mk('typed by hand', '2026-12-10 12:30:00', '2026-12-11 04:00:00', [['2026-12-10', 15]], 'My own note');
-    const rows = (await admin.get('/time-entries/overnight')).data.rows.filter(x => [night, late, bit, day, hand].includes(x.wp_id));
-    const row = (id) => rows.find(x => x.wp_id === id);
-    assert.deepEqual([row(night).hours, row(night).new_hours, row(night).overnight], [15.5, 4, true]);
-    assert.deepEqual([row(late).hours, row(late).new_hours, row(late).overnight], [10.5, 3, true]);
-    assert.deepEqual([row(bit).new_hours, row(bit).overnight], [2, false]);
-    assert.equal(rows.length, 3, 'normal and hand-typed time is not listed');
-    const r = await admin.post('/time-entries/overnight', { ids: [row(night).id, row(late).id] });
-    assert.deepEqual(r.data, { fixed: 2, removed_hours: 19 });
-    const hours = (id) => all('SELECT spent_on, hours FROM time_entries WHERE wp_id = ? ORDER BY id', id).map(x => [x.spent_on, x.hours]);
-    assert.deepEqual(hours(night), [['2026-12-10', 4]]);
-    assert.deepEqual(hours(late), [['2026-12-10', 1], ['2026-12-11', 2]]);
-    assert.deepEqual(hours(bit), [['2026-12-10', 2.75]]); assert.deepEqual(hours(day), [['2026-12-10', 3]]); assert.deepEqual(hours(hand), [['2026-12-10', 15]]);
-    const t = get('SELECT * FROM wp_timers WHERE wp_id = ?', night);
-    assert.deepEqual([t.seconds, t.hours, t.stopped_at], [5 * 3600, 5, '2026-12-10T16:30:00.000Z']); // its other hour is kept
-    assert.equal(JSON.parse(get("SELECT details FROM audit_log WHERE action = 'OVERNIGHT_TIME_CUT' AND entity_id = ?", night).details).entries.length, 2, 'old entries kept in the audit log');
-    const again = (await admin.get('/time-entries/overnight')).data.rows.map(x => x.wp_id);
-    assert.ok(!again.includes(night) && !again.includes(late), 'a cut one is not listed again');
+    const ist = await mk('2026-12-18 12:30:00', '2026-12-19 04:00:00', [['2026-12-18', 6], ['2026-12-19', 9.5]]);       // now: split at Indian midnight
+    const utc = await mk('2026-12-16 12:30:00', '2026-12-17 04:00:00', [['2026-12-16', 11.5], ['2026-12-17', 4]]);       // 15-18 Dec: split at the server's midnight
+    const old = await mk('2026-12-11 08:00:00', '2026-12-14 06:00:00', [['2026-12-11', 24], ['2026-12-11', 24], ['2026-12-11', 22]]); // to 15 Dec: 70 h on the start day
+    const pau = await mk('2026-12-11 08:00:00', '2026-12-14 06:00:00', [['2026-12-11', 24], ['2026-12-11', 1]], { secs: 25 * 3600 }); // 25 h with pauses
+    const late = await mk('2026-12-18 17:30:00', '2026-12-19 04:00:00', [['2026-12-18', 1], ['2026-12-19', 9.5]]);        // 11 PM start: until 2 AM
+    const bit = await mk('2026-12-18 14:30:00', '2026-12-18 17:15:00', [['2026-12-18', 2.75]]);                           // stopped 10:45 PM
+    const day = await mk('2026-12-18 05:30:00', '2026-12-18 08:30:00', [['2026-12-18', 3]]);
+    const m1 = await mk('2026-12-18 04:30:00', '2026-12-18 11:30:00', [['2026-12-18', 7]]);                                // two timers at the same time: 14 h
+    const m2 = await mk('2026-12-18 04:30:00', '2026-12-18 11:30:00', [['2026-12-18', 7]], { uid: m1.u });
+    const hand = await mk('', '2026-12-18 12:00:00', [['2026-12-18', 15]], { comment: 'note', secs: 0 });
+    const list = async () => (await admin.get('/time-entries/overnight?limit=10')).data.rows;
+    const rows = await list(); const row = (c) => rows.find(x => x.wp_id === c.w);
+    const pick = (c) => [row(c).kind, row(c).hours, row(c).suggested, row(c).tick];
+    assert.deepEqual(pick(ist), ['overnight', 15.5, 4, true]);
+    assert.deepEqual(pick(utc), ['overnight', 15.5, 4, true]);
+    assert.deepEqual(pick(old), ['overnight', 70, 8.5, true]);
+    assert.deepEqual(pick(pau), ['paused', 25, 8.5, false]);
+    assert.deepEqual(pick(late), ['overnight', 10.5, 3, true]);
+    assert.deepEqual(pick(bit), ['overnight', 2.75, 2, false]);
+    assert.deepEqual(pick(m1), ['day', 7, 4, false]); assert.equal(row(m2).day_total, 14);
+    assert.equal(row(hand).by_hand, true); assert.equal(row(day), undefined, 'a normal day is not listed');
+    const r = await admin.post('/time-entries/overnight', { limit: 10, items: [ist, utc, old, late].map(c => ({ key: row(c).key, hours: row(c).suggested })).concat([{ key: row(pau).key, hours: 12 }, { key: row(m1).key, hours: 2 }, { key: row(day)?.key || 'x', hours: 1 }]) });
+    assert.equal(r.data.fixed, 6);
+    const hours = (c) => all('SELECT spent_on, hours FROM time_entries WHERE wp_id = ? ORDER BY id', c.w).map(x => [x.spent_on, x.hours]);
+    assert.deepEqual(hours(ist), [['2026-12-18', 4]]); assert.deepEqual(hours(utc), [['2026-12-16', 4]]);
+    assert.deepEqual(hours(old), [['2026-12-11', 8.5]]); assert.deepEqual(hours(pau), [['2026-12-11', 12]]);
+    assert.deepEqual(hours(late), [['2026-12-18', 1], ['2026-12-19', 2]]);
+    assert.deepEqual(hours(bit), [['2026-12-18', 2.75]]); assert.deepEqual(hours(hand), [['2026-12-18', 15]]);
+    const t = get('SELECT * FROM wp_timers WHERE wp_id = ?', old.w);
+    assert.deepEqual([t.seconds, t.hours, t.stopped_at], [8.5 * 3600, 8.5, '2026-12-11T16:30:00.000Z']);
+    assert.equal(JSON.parse(get("SELECT details FROM audit_log WHERE action = 'OVERNIGHT_TIME_CUT' AND entity_id = ?", old.w).details).entries.length, 3, 'old entries kept in the audit log');
+    const again = (await list()).map(x => x.wp_id);
+    for (const c of [ist, utc, old, late, m1, m2]) assert.ok(!again.includes(c.w), 'corrected ones are not listed again');
   } finally { process.env.TIMER_CUTOFF_HOUR = 'off'; }
 });
 
