@@ -149,6 +149,7 @@ export default function UserBoard() {
         <div className="kb-titlebar">
           <h1>User Board</h1>
           <div className="kb-sprint" role="group" aria-label="Sprint">
+            <div className="kb-sprint-main">
             <SprintPicker sprints={sprints} value={data ? data.sprint_id : null} currentId={sl.data?.current_id} noneLabel="All sprints: people by dates"
               onChange={(id) => pickSprint(id ? String(id) : '0')} />
             {sprint ? (
@@ -159,6 +160,7 @@ export default function UserBoard() {
                 {sprint.goal && <span className="ellipsis" title={sprint.goal}>Goal: {sprint.goal}</span>}
               </span>
             ) : <span className="kb-sprint-info muted">All sprints: everything in the chosen dates.</span>}
+            </div>
             <span className="spacer" />
             <Link to="/time?tab=leave" className="btn sm" title="Who is away when"><Icon name="calendar" size={13} />Leave calendar</Link>
             <BoardSwitch current="user" />

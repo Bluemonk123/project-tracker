@@ -449,6 +449,7 @@ export default function KanbanBoard({ project }) {
         <div className="kb-titlebar">
         {!project && <h1>Sprint Board</h1>}
         <div className="kb-sprint" role="group" aria-label="Sprint">
+          <div className="kb-sprint-main">
           <SprintPicker sprints={sprints} value={sprintId} currentId={sl.data?.current_id}
             onChange={(id) => set({ sprint: id === (sl.data?.current_id || null) ? '' : id ? String(id) : (sl.data?.current_id ? 'all' : '') })} />
           {sprint ? (
@@ -462,6 +463,7 @@ export default function KanbanBoard({ project }) {
           ) : (
             <span className="kb-sprint-info muted">{sl.data && !sl.data.current_id ? 'No sprint is running. ' : ''}Showing tasks by their dates.</span>
           )}
+          </div>
           {sprint?.state === 'planned' && sprint.can_manage && <SprintSchedule s={sprint} onChanged={() => { sl.reload(); reload(); }} />}
           <span className="spacer" />
           {sprint?.state === 'current' && sprint.can_end && <button type="button" className="btn sm danger solid sp-end-btn" onClick={() => setEnding(true)} title="End the sprint today"><Icon name="stop" size={14} />End now</button>}
