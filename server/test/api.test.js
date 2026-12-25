@@ -783,11 +783,11 @@ test('sprints: plan from upcoming tasks, anyone moves tasks of running sprints, 
   // export of the sprint's tasks has the Sprint column
   const csv = await dev.get(`/work-packages/export.csv?sprint_id=${cur.id}&status=all`);
   assert.match(csv.data, /Sprint/); assert.match(csv.data, /Sprint task two/);
-  // End now: unfinished tasks go to the planned sprint
+  // End: unfinished tasks go to the planned sprint
   r = await dev.post(`/sprints/${cur.id}/end`, { move_to: planned.id });
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.state, 'ended');
   assert.equal((await dev.get(`/work-packages/${t2.id}`)).data.sprint_id, planned.id);
-  // End now on a sprint that has not started: it runs today only
+  // End on a sprint that has not started: it runs today only
   const later = (await dev.post('/sprints', { project_id: ids.project, start_date: plus(20), end_date: plus(25) })).data;
   const one = (await dev.patch(`/sprints/${later.id}`, { end_now: true })).data;
   assert.equal(one.start_date, one.end_date); assert.equal(one.state, 'current');

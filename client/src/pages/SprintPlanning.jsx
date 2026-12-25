@@ -187,13 +187,13 @@ export function MultiSelect({ options, value, onChange, allLabel, label, noun = 
 export const splitList = (v, sep = ',') => String(v || '').split(sep).filter(Boolean);
 export const idList = (v) => String(v || '').split(',').map(Number).filter(Boolean);
 
-// Start day / End day with Start now and End now, for a sprint that has not started (Sprint Planning and the Task Board).
+// Start day / End day with Start now and End, for a sprint that has not started (Sprint Planning and the Task Board).
 export function SprintSchedule({ s, onChanged }) {
   const [busy, run] = useAsync();
   const save = async (body, msg) => { const r = await run(() => api.patch(`/sprints/${s.id}`, body), msg); if (r) onChanged?.(r); };
   const t = today();
   const endNow = async () => {
-    const ok = await confirmDialog({ title: `End ${sprintCode(s.id)} ${s.name} now?`, danger: true, confirmLabel: 'Yes, end it today', cancelLabel: 'No, go back',
+    const ok = await confirmDialog({ title: `End ${sprintCode(s.id)} ${s.name}?`, danger: true, confirmLabel: 'Yes, end it today', cancelLabel: 'No, go back',
       message: `This sprint has not started yet. If you continue, it runs today only and ends tonight.` });
     if (ok) save({ end_now: true }, `${s.name} runs today only`);
   };
@@ -202,7 +202,7 @@ export function SprintSchedule({ s, onChanged }) {
       <label><span>Start day</span><input type="date" value={s.start_date} max={s.end_date} disabled={busy} onChange={(e) => e.target.value && save({ start_date: e.target.value }, 'Start day saved')} /></label>
       <label><span>End day</span><input type="date" value={s.end_date} min={s.start_date < t ? t : s.start_date} disabled={busy} onChange={(e) => e.target.value && save({ end_date: e.target.value }, 'End day saved')} /></label>
       <button type="button" className="btn sm" disabled={busy} onClick={() => save({ start_now: true }, `${s.name} started today`)} title="The sprint starts today"><Icon name="play" size={13} />Start now</button>
-      <button type="button" className="btn sm danger solid sp-end-btn" disabled={busy} onClick={endNow} title="The sprint ends today (it starts today if it was later)"><Icon name="stop" size={13} />End now</button>
+      <button type="button" className="btn sm danger solid sp-end-btn" disabled={busy} onClick={endNow} title="The sprint ends today (it starts today if it was later)"><Icon name="stop" size={13} />End</button>
     </span>
   );
 }
@@ -650,7 +650,7 @@ function SprintGroup({ s, open, onToggle, focused, tasks, over, isAdmin, withPro
           <span className={`sp-state ${s.state}`}>{SPRINT_STATE[s.state]}</span>
         </button>
         <span className="spacer" />
-        {s.state === 'current' && onEnd && s.can_end && <button type="button" className="btn xs danger solid sp-end-btn" onClick={onEnd} title="End the sprint today"><Icon name="stop" size={13} />End now</button>}
+        {s.state === 'current' && onEnd && s.can_end && <button type="button" className="btn xs danger solid sp-end-btn" onClick={onEnd} title="End the sprint today"><Icon name="stop" size={13} />End</button>}
         {s.state === 'ended' && onEnd && s.can_end && s.open_count > 0 && <button type="button" className="btn xs" onClick={onEnd} title="This sprint ended with unfinished tasks: move them to another sprint"><Icon name="chevronRight" size={13} />Move {s.open_count} unfinished</button>}
         <MoreMenu label={`More for ${s.name}`}>
           <a className="menu-item" href={exportUrl}><Icon name="download" size={15} />Export tasks</a>
@@ -722,7 +722,7 @@ function SprintModal({ sprint, taskIds, defaultProjects, defaultVersion, onClose
         <Field label="End day">
           <div className="row" style={{ gap: 6 }}>
             <input type="date" value={v.end_date} min={v.start_date} onChange={set('end_date')} required />
-            <button type="button" className={`btn sm${v.end_date === t ? ' active' : ''}`} onClick={() => setV(x => ({ ...x, end_date: t, start_date: x.start_date > t ? t : x.start_date }))}>End now</button>
+            <button type="button" className={`btn sm${v.end_date === t ? ' active' : ''}`} onClick={() => setV(x => ({ ...x, end_date: t, start_date: x.start_date > t ? t : x.start_date }))}>End</button>
           </div>
         </Field>
       </div>
@@ -750,7 +750,7 @@ export function EndModal({ s, open, others, onClose, onDone }) {
     if (r) onDone();
   };
   return (
-    <Modal title={ended ? `Unfinished tasks of ${s.name}` : `End ${sprintCode(s.id)} ${s.name} now?`} onClose={onClose} onSubmit={go}
+    <Modal title={ended ? `Unfinished tasks of ${s.name}` : `End ${sprintCode(s.id)} ${s.name}?`} onClose={onClose} onSubmit={go}
       footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className={`btn ${ended ? 'primary' : 'danger solid sp-end-btn'}`} disabled={busy || (ended ? !open : !sure)}>{ended ? 'Move tasks' : 'End sprint'}</button></>}>
       {!ended && <div className="sp-end-warn small" role="alert"><b>This ends the sprint for everyone, right away.</b> After that, only an administrator can change its tasks.</div>}
       <p className="small">{ended ? 'This sprint has ended. ' : ''}{open ? <><b>{open}</b> of its tasks {open > 1 ? 'are' : 'is'} not finished.</> : 'All its tasks are finished.'}</p>
@@ -766,7 +766,7 @@ export function EndModal({ s, open, others, onClose, onDone }) {
           <p className="xs muted" style={{ margin: 0 }}>Tasks keep their stage (New, Picked, In-Progress, Testing). Closed and Rejected tasks stay in {s.name}.</p>
         </>
       )}
-      {!ended && <label className="sp-end-sure"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>Yes, I want to end <b>{sprintCode(s.id)} {s.name}</b> now</span></label>}
+      {!ended && <label className="sp-end-sure"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /><span>Yes, I want to end <b>{sprintCode(s.id)} {s.name}</b></span></label>}
     </Modal>
   );
 }

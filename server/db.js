@@ -332,7 +332,7 @@ function migrate() {
   const spCols = all('PRAGMA table_info(sprints)').map(c => c.name);
   if (!spCols.includes('project_id')) db.exec('ALTER TABLE sprints ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE');
   if (!spCols.includes('version_id')) db.exec('ALTER TABLE sprints ADD COLUMN version_id INTEGER REFERENCES versions(id) ON DELETE SET NULL');
-  // when the unfinished tasks of an ended sprint were dealt with ("End now" choice, or sent back to "Not in a sprint")
+  // when the unfinished tasks of an ended sprint were dealt with ("End" choice, or sent back to "Not in a sprint")
   if (!spCols.includes('leftovers_at')) db.exec('ALTER TABLE sprints ADD COLUMN leftovers_at TEXT');
   // a sprint can cover several projects: they are kept in sprint_projects (sprints.project_id is no longer used)
   if (!getSetting('sprint_projects_v1')) {

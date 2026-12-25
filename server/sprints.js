@@ -1,5 +1,5 @@
 // Sprint rules shared by the Sprint Planning routes and the task routes.
-// A sprint is planned (starts later), current (running today) or ended (past its end date, or ended with "End now").
+// A sprint is planned (starts later), current (running today) or ended (past its end date, or ended with "End").
 import { get, all, run } from './db.js';
 import { fail, can } from './access.js';
 import { todayISO } from './util.js';

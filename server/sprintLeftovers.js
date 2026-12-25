@@ -1,4 +1,4 @@
-// When a sprint ends by its date (nobody clicked "End now"), its unfinished tasks go back to "Not in a sprint",
+// When a sprint ends by its date (nobody clicked "End"), its unfinished tasks go back to "Not in a sprint",
 // ready to pick into the next sprint. They keep their stage; Closed and Rejected tasks stay in the sprint.
 // The sprint's creator and the administrators get an alert. Each sprint is handled once (sprints.leftovers_at).
 import { all, run, tx } from './db.js';

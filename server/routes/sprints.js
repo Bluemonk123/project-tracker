@@ -143,9 +143,9 @@ function readSprint(b, prev = {}) {
   const start = b.start_now ? todayISO() : b.start_date !== undefined ? String(b.start_date || '') : prev.start_date;
   let end = b.end_now ? todayISO() : b.end_date !== undefined ? String(b.end_date || '') : prev.end_date;
   if (b.start_now && DAY.test(end || '') && end < start) end = start;   // Start now keeps the end on or after today
-  if (b.end_now && !b.start_now && start > end) return readSprint({ ...b, start_now: true }, prev); // End now on a later sprint: it runs today only
+  if (b.end_now && !b.start_now && start > end) return readSprint({ ...b, start_now: true }, prev); // End on a later sprint: it runs today only
   if (!DAY.test(start || '')) fail(400, 'Choose the day the sprint starts, or Start now.');
-  if (!DAY.test(end || '')) fail(400, 'Choose the day the sprint ends, or End now.');
+  if (!DAY.test(end || '')) fail(400, 'Choose the day the sprint ends, or press End.');
   if (end < start) fail(400, 'The sprint must end on or after the day it starts.');
   const goal = b.goal !== undefined ? (String(b.goal || '').trim().slice(0, 500) || null) : prev.goal ?? null;
   return { name, start_date: start, end_date: end, goal };
@@ -233,7 +233,7 @@ function moveOpenTasks(req, s, moveTo) {
 }
 const canEnd = (req, s) => !!req.user.is_admin || s.created_by === req.user.id;
 
-// End now: the sprint ends today; its unfinished tasks go where the person chose.
+// End: the sprint ends today; its unfinished tasks go where the person chose.
 r.post('/sprints/:id/end', (req, res) => {
   const s = loadSprint(Number(req.params.id)) || fail(404, 'Sprint not found.');
   if (!canEnd(req, s)) fail(403, 'Only the person who created this sprint, or an administrator, can end it.');
