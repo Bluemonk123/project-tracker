@@ -134,6 +134,37 @@ function WeekView({ project, userFilter }) {
   );
 }
 
+// Timers left running overnight before the 10 PM cut-off existed: check the list, then cut the ticked ones.
+const istStamp = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+function OvernightModal({ onClose, onDone }) {
+  const { data, loading, error } = useLoad(() => api.get('/time-entries/overnight'), []);
+  const [sel, setSel] = useState(null);
+  const [busy, run] = useAsync();
+  const rows = data?.rows || [];
+  const on = sel || new Set(rows.filter(r => r.overnight).map(r => r.id));
+  const toggle = (id) => { const n = new Set(on); if (n.has(id)) n.delete(id); else n.add(id); setSel(n); };
+  const save = async () => { if (await run(() => api.post('/time-entries/overnight', { ids: [...on] }), `${on.size} cut to the day cut-off`)) { onDone(); onClose(); } };
+  return (
+    <Modal wide title="Overnight timers" onClose={onClose} onSubmit={save} footer={<>
+      <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      <button className="btn primary" disabled={busy || !on.size}>Cut {on.size} to the cut-off</button>
+    </>}>
+      <p className="soft small" style={{ marginTop: 0 }}>Timers that ran past the day cut-off: 10 PM, or 2 AM if started after 10 PM. The ones still running after 2 AM are ticked. If someone really worked the next day on the same timer, untick it, or cut it and add those hours by hand.</p>
+      <ErrorBox error={error} />
+      {loading && !data ? <Loading /> : !rows.length ? <Empty title="No overnight timers">Every logged timer is within the cut-off.</Empty> : (
+        <div className="table-wrap"><table className="table compact">
+          <thead><tr><th><input type="checkbox" aria-label="Tick all" checked={rows.every(r => on.has(r.id))} onChange={(e) => setSel(new Set(e.target.checked ? rows.map(r => r.id) : []))} /></th>
+            <th>Person</th><th>Task</th><th>Started</th><th>Stopped</th><th className="num">Hours now</th><th className="num">After</th></tr></thead>
+          <tbody>{rows.map(r => (
+            <tr key={r.id}><td><input type="checkbox" aria-label={`${r.user_name} ${r.wp_key}`} checked={on.has(r.id)} onChange={() => toggle(r.id)} /></td>
+              <td>{r.user_name}</td><td><b>{r.wp_key}</b> {r.subject}</td><td>{istStamp(r.started_at)}</td><td>{istStamp(r.ended_at)}</td>
+              <td className="num text-danger">{fmtHours(r.hours)}</td><td className="num"><b>{fmtHours(r.new_hours)}</b></td></tr>))}</tbody>
+        </table></div>
+      )}
+    </Modal>
+  );
+}
+
 const GROUPS = { user: 'Person', project: 'Project', activity: 'Activity', wp: 'Task', day: 'Day', week: 'Week', month: 'Month' };
 
 function Report({ project }) {
@@ -258,7 +289,9 @@ function TaskHours({ project }) {
 }
 
 export default function Time({ project }) {
-  const { activeUsers } = useApp();
+  const { activeUsers, user } = useApp();
+  const [overnight, setOvernight] = useState(false);
+  const [ver, setVer] = useState(0);
   const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'leave' && !project ? 'leave' : 'week'));
   const [person, setPerson] = useState('');
   const canSeeOthers = project ? project.permissions.includes('time.view_all') : true;
@@ -278,8 +311,10 @@ export default function Time({ project }) {
             <option value="">My timesheet</option>{activeUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         )}
+        {!project && !!user.is_admin && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => setOvernight(true)}><Icon name="clock" />Overnight timers</button>}
       </div>
-      {tab === 'week' ? <WeekView project={project} userFilter={person || undefined} /> : tab === 'tasks' ? <TaskHours project={project} /> : tab === 'calendar' ? <WorkCalendar /> : tab === 'leave' ? <LeaveCalendar /> : <Report project={project} />}
+      {overnight && <OvernightModal onClose={() => setOvernight(false)} onDone={() => setVer(v => v + 1)} />}
+      {tab === 'week' ? <WeekView key={ver} project={project} userFilter={person || undefined} /> : tab === 'tasks' ? <TaskHours project={project} /> : tab === 'calendar' ? <WorkCalendar /> : tab === 'leave' ? <LeaveCalendar /> : <Report project={project} />}
     </div>
   );
 }

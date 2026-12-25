@@ -1148,8 +1148,36 @@ textarea.wp-title { display: block; resize: none; overflow: hidden; field-sizing
 .sp-stage { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 .sp-drop-hint { justify-content: center; color: var(--ink-3); border: 1px dashed var(--line); padding: 12px !important; }
 .sp-ended-toggle { align-self: flex-start; }
+/* User estimates under a sprint */
+.sp-ue { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-2); }
+.sp-ue-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 3px 0; cursor: pointer; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 650; }
+.sp-ue-toggle:hover { color: var(--ink); }
+.sp-ue-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 4px; }
+.sp-ue-sum > div { background: var(--sunken); border-radius: 7px; padding: 6px 8px; min-width: 0; }
+.sp-ue-sum b { display: block; font-size: 14px; }
+.sp-ue-sum span { font-size: 11px; color: var(--ink-2); }
+.sp-ue-note { margin: 4px 0 6px; }
+.sp-ue-list { list-style: none; margin: 0; padding: 0; }
+.sp-ue-row { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 6px 4px; border-radius: 7px; text-align: left; color: var(--ink); cursor: pointer; }
+.sp-ue-row:disabled { cursor: default; opacity: 1; }
+.sp-ue-row:not(:disabled):hover { background: var(--sunken); }
+.sp-ue-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sp-ue-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--fs-sm); min-width: 0; }
+.sp-ue-line.xs { font-size: 11.5px; }
+.sp-ue-line > :last-child { white-space: nowrap; }
+.sp-ue-bar { display: block; height: 6px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.sp-ue-bar span { display: block; height: 100%; background: var(--ok); }
+.sp-ue-bar span.full { background: var(--accent); }
+.sp-ue-bar span.over { background: var(--danger); }
+.sp-ue-tasks { margin: 0 0 6px 32px; }
+.sp-ue-other { padding: 2px 4px; }
+.sp-ue-other > button { border: 0; background: none; padding: 3px 0; cursor: pointer; color: var(--accent-text); font-weight: 600; text-align: left; }
+.sp-ue-other > button:hover { text-decoration: underline; }
+.sp-ue-other .sp-ue-tasks { margin-left: 0; }
+.sp-ue-warn { color: var(--signal); }
 @media (max-width: 1100px) {
-  .sp-layout { grid-template-columns: 1fr; }
+  .sp-layout { grid-template-columns: minmax(0, 1fr); }
+  .sp-sprints { min-width: 0; }
   .sp-sprints { position: static; max-height: none; order: -1; }
 }
 

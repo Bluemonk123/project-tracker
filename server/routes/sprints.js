@@ -124,6 +124,7 @@ r.get('/sprints/capacity', (req, res) => {
     const hours = Math.round(Number(l.hours) * 100) / 100;
     return {
       id: u.id, name: u.name, roles: personRoles(u).map(r1 => r1.name), projects,
+      in_team: rank.has(u.id),   // in a product team (Teams page): the people under a sprint's User estimates
       tasks: l.tasks, open_tasks: l.open_tasks, estimated_hours: hours,
       occupancy: myDays ? Math.round((hours / myDays) * 100) / 100 : 0,                        // hours per working day
       occupancy_pct: mySprintHours ? Math.round((hours / mySprintHours) * 100) : 0,

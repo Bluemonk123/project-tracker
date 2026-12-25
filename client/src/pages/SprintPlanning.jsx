@@ -259,6 +259,87 @@ function TeamCapacity({ sprintId, projectIds, onTasks }) {
   );
 }
 
+// User estimates, under every current and future sprint on the Task Board: the product team (Teams page) with their
+// tasks in this sprint. Capacity = working days of the sprint (Time → Working calendar: weekly off days and holidays
+// left out) less the person's leave × their daily hours; the bar fills with the estimated hours of their tasks.
+function UserEstimates({ s, tasks }) {
+  const [open, setOpen] = useState(false);
+  const [person, setPerson] = useState(null); // whose tasks are listed
+  const stamp = tasks.map(t => `${t.id}:${t.assignee_id}:${t.estimated_hours}`).join() + s.start_date + s.end_date + s.project_ids.join();
+  const { data, error } = useLoad(() => (open ? api.get('/sprints/capacity' + qs({ sprint_id: s.id })) : null), [open, open && stamp]);
+  const team = (data?.rows || []).filter(r => r.in_team).sort((a, b) => b.occupancy_pct - a.occupancy_pct || b.tasks - a.tasks);
+  const inTeam = new Set(team.map(r => r.id));
+  const other = data ? tasks.filter(t => !inTeam.has(t.assignee_id)) : [];
+  const unassigned = other.filter(t => !t.assignee_id);
+  const outside = other.filter(t => t.assignee_id);
+  const sum = (list, k) => list.reduce((n, x) => n + (Number(x[k]) || 0), 0);
+  const est = sum(team, 'estimated_hours'); const total = sum(team, 'sprint_hours');
+  const noEst = tasks.filter(t => !(t.estimated_hours > 0)).length;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return (
+    <div className="sp-ue">
+      <button type="button" className="sp-ue-toggle" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={14} />User estimates
+      </button>
+      {open && error && <ErrorBox error={error} />}
+      {open && !data && !error && <Loading />}
+      {open && data && (
+        <>
+          <div className="sp-ue-sum">
+            <div><b>{hrs(total)}</b><span>Total hours</span></div>
+            <div><b>{hrs(est)}</b><span>Estimated</span></div>
+            <div><b className={total < est ? 'danger-text' : ''}>{hrs(total - est)}</b><span>{total < est ? 'Over' : 'Free'}</span></div>
+          </div>
+          <p className="xs muted sp-ue-note">{plural(data.working_days, 'working day')} × {hrs(data.daily_hours)} = {hrs(data.sprint_hours)} per person{data.holidays ? `, ${plural(data.holidays, 'holiday')} left out` : ''}</p>
+          <ul className="sp-ue-list">
+            {team.map(r => {
+              const mine = tasks.filter(t => t.assignee_id === r.id);
+              const show = person === r.id;
+              const over = r.estimated_hours > r.sprint_hours;
+              return (
+                <li key={r.id}>
+                  <button type="button" className="sp-ue-row" onClick={() => setPerson(show ? null : r.id)} aria-expanded={show} disabled={!mine.length}
+                    title={over ? `${hrs(-r.available)} more than their sprint hours` : `${hrs(r.available)} free`}>
+                    <Avatar id={r.id} name={r.name} size="sm" />
+                    <span className="sp-ue-main">
+                      <span className="sp-ue-line"><span className="ellipsis">{r.name}</span><span className="xs muted">{plural(mine.length, 'task')}</span></span>
+                      <span className="sp-ue-bar" aria-hidden="true"><span className={over ? 'over' : r.occupancy_pct >= 85 ? 'full' : ''} style={{ width: `${Math.min(100, r.estimated_hours > 0 && !r.sprint_hours ? 100 : r.occupancy_pct)}%` }} /></span>
+                      <span className="sp-ue-line xs"><span className={over ? 'danger-text' : 'muted'}>{hrs(r.estimated_hours)} of {hrs(r.sprint_hours)}{r.leave_days > 0 ? ` (${r.leave_days} d leave)` : ''}</span><b className={over ? 'danger-text' : ''}>{r.sprint_hours ? `${r.occupancy_pct}%` : '—'}</b></span>
+                    </span>
+                  </button>
+                  {show && <TaskLines tasks={mine} />}
+                </li>
+              );
+            })}
+          </ul>
+          {!team.length && <p className="xs muted sp-ue-note">Nobody from a product team is in this sprint's projects yet. Add people on the Teams page and to the project.</p>}
+          {[['none', 'Unassigned', unassigned], ['outside', 'Not in a product team', outside]].map(([k, label, list]) => list.length > 0 && (
+            <div key={k} className="sp-ue-other">
+              <button type="button" className="link xs" onClick={() => setPerson(person === k ? null : k)} aria-expanded={person === k}>{label}: {plural(list.length, 'task')}, {hrs(sum(list, 'estimated_hours'))}</button>
+              {person === k && <TaskLines tasks={list} who={k === 'outside'} />}
+            </div>
+          ))}
+          {noEst > 0 && <p className="xs sp-ue-note sp-ue-warn">{plural(noEst, 'task')} without an estimate {noEst === 1 ? 'is' : 'are'} not counted in the hours.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+function TaskLines({ tasks, who }) {
+  return (
+    <ul className="sp-tasks sp-ue-tasks">
+      {tasks.map(t => (
+        <li key={t.id} className={t.is_closed ? 'done' : ''}>
+          <Key k={t.key} color={t.project_color} />
+          <TaskLink id={t.id} className="ellipsis grow" title={t.subject}>{t.subject}</TaskLink>
+          {who && <span className="xs muted ellipsis">{t.assignee_name}</span>}
+          <span className={`sp-stage${t.estimated_hours > 0 ? '' : ' sp-ue-warn'}`}>{t.estimated_hours > 0 ? hrs(t.estimated_hours) : 'No estimate'}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function SprintPlanning() {
   const { meta, projects, activeUsers, me, can } = useApp();
   const [sp, setSp] = useSearchParams();
@@ -591,6 +672,7 @@ function SprintGroup({ s, open, onToggle, focused, tasks, over, isAdmin, withPro
           {!tasks.length && <li className="sp-drop-hint">{s.can_add ? 'Drag tasks here' : 'No tasks'}</li>}
         </ul>
       )}
+      {s.state !== 'ended' && <UserEstimates s={s} tasks={tasks} />}
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { get, all, run, getSetting } from '../db.js';
 import { need, can, fail, visibleProjectIds, parseList } from '../access.js';
 import { dateOrNull, numOrNull, todayISO } from '../util.js';
 import { resolveProject } from './projects.js';
+import { findOvernight, cutOvernight } from '../overnight.js';
 
 const r = Router();
 
@@ -127,6 +128,18 @@ r.delete('/time-entries/:id', (req, res) => {
   const te = loadEntry(req);
   run('DELETE FROM time_entries WHERE id = ?', te.id);
   res.json({ ok: true });
+});
+
+// Old timers that ran overnight (before the 10 PM cut-off existed): admins check the list, then cut the ticked ones.
+r.get('/time-entries/overnight', (req, res) => {
+  if (!req.user.is_admin) fail(403, 'Only an administrator can do this.');
+  res.json({ rows: findOvernight() });
+});
+r.post('/time-entries/overnight', (req, res) => {
+  if (!req.user.is_admin) fail(403, 'Only an administrator can do this.');
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : [];
+  if (!ids.length) fail(400, 'Tick at least one row.');
+  res.json(cutOvernight(ids, req.user.id, req.ip));
 });
 
 export default r;
