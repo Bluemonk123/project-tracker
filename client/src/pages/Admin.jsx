@@ -52,7 +52,7 @@ function UserModal({ user, onClose, onSaved }) {
             ))}
           </div>
         </Field>
-        <Field label={user ? 'Set a new password' : 'Password'} hint={user ? (user.has_password ? 'Leave empty to keep the current password. They will be asked to change it.' : 'No password yet: set one so they can sign in.') : 'At least 8 characters, or leave empty and set it later (they cannot sign in until then).'}>
+        <Field label={user ? 'Set a new password' : 'Password'} hint={user ? (user.has_password ? 'Leave empty to keep the current password. If you set one, tell it to them: they sign in with it once, then choose their own.' : 'No password yet: set one so they can sign in.') : 'At least 8 characters, or leave empty and set it later (they cannot sign in until then).'}>
           <div className="row"><input type="text" value={f.password} onChange={(e) => set('password', e.target.value)} minLength={8} autoComplete="off" /><button type="button" className="btn" onClick={gen}>Generate</button></div>
         </Field>
         {isAdmin && <Field label="Administrator"><label className="check"><input type="checkbox" checked={f.is_admin} onChange={(e) => set('is_admin', e.target.checked)} />Full access to everything, including this page</label></Field>}
@@ -77,7 +77,7 @@ function ResetPasswordModal({ user, onClose, onSaved }) {
   const [busy, run] = useAsync();
   const gen = () => { const a = crypto.getRandomValues(new Uint32Array(10)); const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; setPw([...a].map(x => c[x % c.length]).join('')); };
   const link = async () => { if (await run(() => api.post(`/admin/users/${user.id}/reset-link`, {}), `Link sent to ${user.email}`)) onClose(); };
-  const save = async () => { if (await run(() => api.patch(`/admin/users/${user.id}`, { password: pw }), 'Password set. They were signed out.')) { onSaved(); onClose(); } };
+  const save = async () => { if (await run(() => api.patch(`/admin/users/${user.id}`, { password: pw }), 'Temporary password set. Tell it to them.')) { onSaved(); onClose(); } };
   return (
     <Modal title={`Reset password: ${user.name}`} onClose={onClose} onSubmit={save} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className={`btn${user.can_email_reset ? '' : ' primary'}`} disabled={busy || pw.length < 8}>Set this password</button></>}>
       {user.can_email_reset ? (
@@ -87,7 +87,7 @@ function ResetPasswordModal({ user, onClose, onSaved }) {
           <button type="button" className="btn primary" disabled={busy} onClick={link}><Icon name="mail" size={15} />Email reset link</button>
         </div>
       ) : <p className="small soft" style={{ marginTop: 0 }}>A link cannot be emailed to {user.email}, so set a temporary password.</p>}
-      <Field label={user.can_email_reset ? 'Or set a temporary password' : 'Temporary password'} hint="At least 8 characters. They are signed out now and choose their own password when they next sign in: ask them to do it right away.">
+      <Field label={user.can_email_reset ? 'Or set a temporary password' : 'Temporary password'} hint="At least 8 characters. They are signed out now. Tell them this password by phone or chat: they sign in with it once, then choose their own.">
         <div className="row"><input type="text" value={pw} onChange={(e) => setPw(e.target.value)} minLength={8} autoComplete="off" /><button type="button" className="btn" onClick={gen}>Generate</button></div>
       </Field>
     </Modal>

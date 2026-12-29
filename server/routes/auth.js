@@ -71,9 +71,10 @@ r.post('/auth/login', (req, res) => {
 });
 
 // Two-step sign-in. Step 1: the email decides what comes next.
-//  - a NEW account (no password of its own yet: none set, or only the administrator's temporary one) → "set password"
+//  - a NEW account with no password at all → "set password". With a temporary password from an administrator the person
+//    types it first ("password"), and then must choose their own before using the app (must_change_password)
 //  - everything else, unknown emails included (so the answer does not reveal who has an account) → "password"
-const isNewAccount = (u) => !!u && u.status === 'active' && (!u.password_hash || !!u.must_change_password);
+const isNewAccount = (u) => !!u && u.status === 'active' && !u.password_hash;
 r.post('/auth/lookup', (req, res) => {
   const email = String(req.body.email || '').trim();
   const ip = req.ip || '';
@@ -91,7 +92,6 @@ r.post('/auth/first-password', (req, res) => {
   const u = get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', email);
   if (!isNewAccount(u)) { noteFailure(ip, email.toLowerCase()); fail(400, 'This account already has a password. Sign in with it, or ask an administrator to reset it.'); }
   checkPassword(req.body.password);
-  if (u.password_hash && verifyPassword(String(req.body.password), u.password_hash)) fail(400, 'Choose a new password, not the temporary one.');
   run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', hashPassword(req.body.password), u.id);
   run('DELETE FROM sessions WHERE user_id = ?', u.id);
   try { run('INSERT INTO audit_log(actor_id, action, entity_type, entity_id, details, ip) VALUES(?,?,?,?,?,?)', u.id, 'PASSWORD_SET_FIRST_SIGNIN', 'user', u.id, JSON.stringify({ email: u.email }), ip); } catch { /* audit table missing: ignore */ }

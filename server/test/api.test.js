@@ -1089,6 +1089,23 @@ test('two-step sign-in: email first; a new account sets its password, admins are
   assert.ok((Array.isArray(n) ? n : n.items || []).some(x => /Fresh Face .* set a password and signed in for the first time/.test(x.message)));
 });
 
+test('temporary password: the person must type it first, then choose their own', async () => {
+  const id = (await admin.post('/admin/users', { name: 'Temp Pw', email: 'temppw@office.local', password: 'temp-pass-1' })).data.id;
+  const g = client();
+  assert.equal((await g.post('/auth/lookup', { email: 'temppw@office.local' })).data.next, 'password');
+  assert.equal((await g.post('/auth/first-password', { email: 'temppw@office.local', password: 'hijack-pass-1' })).status, 400, 'the email alone is not enough');
+  assert.equal((await g.post('/auth/login', { email: 'temppw@office.local', password: 'temp-pass-1' })).status, 200);
+  assert.equal((await g.get('/auth/me')).data.user.must_change_password, 1);
+  assert.equal((await g.post('/auth/password', { password: 'temp-pass-1' })).status, 400, 'not the temporary one');
+  assert.equal((await g.post('/auth/password', { password: 'own-pass-1' })).status, 200);
+  // an administrator resets it again: signed out, old password dead, the new temporary one is needed
+  assert.equal((await admin.patch(`/admin/users/${id}`, { password: 'temp-pass-2' })).status, 200);
+  assert.equal((await g.get('/auth/me')).status, 401);
+  assert.equal((await client().post('/auth/login', { email: 'temppw@office.local', password: 'own-pass-1' })).status, 401);
+  assert.equal((await client().post('/auth/first-password', { email: 'temppw@office.local', password: 'hijack-pass-2' })).status, 400);
+  assert.equal((await client().post('/auth/login', { email: 'temppw@office.local', password: 'temp-pass-2' })).status, 200);
+});
+
 test('role list order: leadership first, client last; reorder with the arrows', async () => {
   let names = (await admin.get('/team-roles')).data;
   assert.equal(names[0], 'Product Master');
