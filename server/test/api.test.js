@@ -1849,3 +1849,65 @@ test('ticket category: General by default (email too), or a project; changing it
   assert.ok(t.messages.some(m => m.body === 'Category changed from Cat P to General'));
   assert.ok((await admin.get('/ticket-board?card=total')).data.rows.find(x => x.ticket_no === no).category_name === 'General');
 });
+
+test('forgot password: emailed link, one use, 30 minutes; same answer for unknown emails; administrators can send one', async () => {
+  const net = await import('node:net');
+  const { get, run, setSetting, getSetting } = await import('../db.js');
+  const { saveMailConfig, mailConfig } = await import('../mailer.js');
+  const mails = [];
+  const smtp = net.createServer((s) => {
+    let buf = ''; let data = null; s.write('220 test\r\n'); s.on('error', () => {});
+    s.on('data', (d) => {
+      buf += d;
+      for (let i; (i = buf.indexOf('\r\n')) >= 0;) {
+        const l = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (data) { if (l === '.') { mails.push(data.join('\n')); data = null; s.write('250 ok\r\n'); } else data.push(l); }
+        else if (/^DATA/i.test(l)) { data = []; s.write('354 go\r\n'); } else if (/^QUIT/i.test(l)) s.end('221 bye\r\n'); else s.write('250 ok\r\n');
+      }
+    });
+  }).listen(0, '127.0.0.1');
+  await new Promise(r => smtp.once('listening', r));
+  const before = mailConfig(); const site = getSetting('site_url', '');
+  const wait = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise(r => setTimeout(r, 20)); return f(); };
+  const links = () => mails.filter(m => /Reset your password/.test(m)).map(m => m.replace(/=\n/g, '').replace(/=3D/g, '=').match(/(\S+)\/reset-password#([\w-]+)/));
+  try {
+    const guest = client();
+    saveMailConfig({}); assert.equal((await guest.post('/auth/forgot', { email: 'reset@example.com' })).status, 400, 'email is off');
+    saveMailConfig({ main: { host: '127.0.0.1', port: smtp.address().port, from: 'a@example.com' } }); setSetting('site_url', 'https://tracker.example.com');
+    assert.equal((await guest.get('/setup-status')).data.canReset, true);
+    const uid = (await admin.post('/admin/users', { name: 'Reset Me', email: 'reset@example.com', password: 'old-pass-1' })).data.id;
+    run('UPDATE users SET must_change_password = 0 WHERE id = ?', uid);
+    const old = client(); assert.equal((await old.post('/auth/login', { email: 'reset@example.com', password: 'old-pass-1' })).status, 200);
+    const a = await guest.post('/auth/forgot', { email: 'Reset@example.com' }); const b = await guest.post('/auth/forgot', { email: 'nobody@example.com' });
+    assert.equal(a.status, 200); assert.deepEqual(a.data, b.data);
+    assert.ok(await wait(() => links().length === 1));
+    const [, origin, first] = links()[0]; assert.equal(origin, 'https://tracker.example.com');
+    assert.equal(get('SELECT COUNT(*) AS n FROM password_resets WHERE token_hash = ?', first).n, 0, 'the code itself is not stored');
+    // a newer link replaces the older one
+    await guest.post('/auth/forgot', { email: 'reset@example.com' }); assert.ok(await wait(() => links().length === 2));
+    const token = links()[1][2];
+    assert.equal((await guest.post('/auth/reset-check', { token: first })).status, 400);
+    assert.equal((await guest.post('/auth/reset-check', { token })).data.email, 'reset@example.com');
+    assert.equal((await guest.post('/auth/reset', { token, password: 'short' })).status, 400);
+    assert.equal((await guest.post('/auth/reset', { token, password: 'new-pass-1' })).status, 200);
+    assert.equal((await guest.post('/auth/reset', { token, password: 'again-pass-1' })).status, 400, 'one use');
+    assert.equal((await old.get('/auth/me')).status, 401, 'signed out everywhere');
+    assert.equal((await client().post('/auth/login', { email: 'reset@example.com', password: 'old-pass-1' })).status, 401);
+    assert.equal((await client().post('/auth/login', { email: 'reset@example.com', password: 'new-pass-1' })).status, 200);
+    assert.ok(await wait(() => mails.some(m => /Your password was changed/.test(m))));
+    // the third in 15 minutes is sent, the fourth is not
+    await guest.post('/auth/forgot', { email: 'reset@example.com' }); assert.ok(await wait(() => links().length === 3));
+    await guest.post('/auth/forgot', { email: 'reset@example.com' }); await new Promise(r => setTimeout(r, 150)); assert.equal(links().length, 3);
+    // expired, or the account is locked
+    run("UPDATE password_resets SET expires_at = datetime('now', '-1 minute')");
+    assert.equal((await guest.post('/auth/reset', { token: links()[2][2], password: 'late-pass-1' })).status, 400);
+    // administrators
+    assert.equal((await dev.post(`/admin/users/${uid}/reset-link`, {})).status, 403);
+    assert.equal((await admin.post(`/admin/users/${uid}/reset-link`, {})).status, 200); assert.equal(links().length, 4);
+    assert.equal((await admin.get('/admin/users')).data.find(u => u.id === uid).can_email_reset, true);
+    run("UPDATE users SET status = 'locked' WHERE id = ?", uid);
+    assert.equal((await guest.post('/auth/reset', { token: links()[3][2], password: 'lock-pass-1' })).status, 400);
+    assert.equal((await admin.post(`/admin/users/${uid}/reset-link`, {})).status, 400);
+    assert.equal((await admin.post(`/admin/users/${ids.dev}/reset-link`, {})).status, 400, 'placeholder address (.local)');
+  } finally { saveMailConfig(before); setSetting('site_url', site); smtp.close(); }
+});

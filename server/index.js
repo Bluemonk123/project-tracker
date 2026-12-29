@@ -31,7 +31,7 @@ import leaveRoutes from './routes/leaves.js';
 import { markPresent } from './leaves.js';
 import { syncPublicRoutes, syncLocalRoutes, syncAdminRoutes, writeLocalSyncToken } from './routes/sync.js';
 import { startTimers, cronHandler } from './cron.js';
-import { rememberOrigin } from './notifymail.js';
+import { rememberOrigin, rememberAdminOrigin } from './notifymail.js';
 import { fullBackupRoutes, restoreRoutes } from './routes/transfer.js';
 
 // CSRF protection (double-submit token): every browser gets a random pt_csrf cookie, and every
@@ -74,7 +74,7 @@ export function createApp() {
     next();
   });
   app.use(loadUser);
-  app.use((req, _res, next) => { if (req.user) rememberOrigin(req); next(); }); // links in notification emails
+  app.use((req, _res, next) => { if (req.user) { rememberOrigin(req); rememberAdminOrigin(req); } next(); }); // links in notification emails
 
   const api = express.Router();
   // Lightweight check used by the Connected / Disconnected indicator in the top bar

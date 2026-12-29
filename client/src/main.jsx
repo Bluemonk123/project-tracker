@@ -7,7 +7,7 @@ import './styles.css';
 import { AppProvider, useApp } from './context.jsx';
 import { ConfirmHost, Loading, Toasts } from './components/ui.jsx';
 import Layout from './components/Layout.jsx';
-import { Login, Setup, FirstPassword } from './pages/Auth.jsx';
+import { Login, Setup, FirstPassword, ResetPassword } from './pages/Auth.jsx';
 import UpdateBar from './components/UpdateBar.jsx';
 import MyPage from './pages/MyPage.jsx';
 import Overview from './pages/Overview.jsx';
@@ -85,6 +85,7 @@ function Root() {
   if (loading || (me && !meta)) return <BootScreen />;
   if (error) return <BootScreen error={error} />;
   if (needsSetup) return <Setup />;
+  if (location.pathname === '/reset-password') return <ResetPassword />;
   if (!me) return <Login />;
   if (me.user?.must_change_password) return <FirstPassword />;
   return (

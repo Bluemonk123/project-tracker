@@ -3,6 +3,7 @@ import { imapConfig } from '../inbound.js';
 import { get, run, all, hashPassword, verifyPassword, getSetting, DATA_DIR } from '../db.js';
 import { createSession, SESSION_COOKIE, publicUser, requireAuth, fail, permsForClient, can, visibleProjectIds, personRoles } from '../access.js';
 import { requireText, notify } from '../util.js';
+import { sendResetLink, resetUser, usePasswordReset, canEmailResets, RESET_MINUTES } from '../passwordReset.js';
 
 const r = Router();
 
@@ -39,7 +40,7 @@ r.get('/setup-status', (_req, res) => {
   // On a new install (no accounts, so nothing to protect) show where the data lives: a wrong DATA_DIR is easy to spot.
   // the support mailbox (Administration → Email Setup → Incoming email), shown on the sign-in page
   const supportEmail = supportMailbox();
-  res.json({ needsSetup: count === 0, appName: getSetting('app_name', 'Project Tracker'), supportEmail, ...(count === 0 ? { dataDir: DATA_DIR } : {}) });
+  res.json({ needsSetup: count === 0, appName: getSetting('app_name', 'Project Tracker'), supportEmail, canReset: canEmailResets(), ...(count === 0 ? { dataDir: DATA_DIR } : {}) });
 });
 
 // First run: create the administrator account.
@@ -99,6 +100,26 @@ r.post('/auth/first-password', (req, res) => {
     message: `${u.name} (${u.email}) set a password and signed in for the first time${ip ? ` from ${ip}` : ''}. If this was not them, lock the account in Administration → Users.` });
   const s = createSession(u.id);
   res.cookie(SESSION_COOKIE, s.token, cookieOpts(s.maxAge, req));
+  res.json({ ok: true });
+});
+
+// Forgot password. The answer is always the same, so it does not show who has an account.
+r.post('/auth/forgot', (req, res) => {
+  const email = String(req.body.email || '').trim(); const ip = req.ip || '';
+  if (!canEmailResets()) fail(400, 'Reset by email is not available. Contact your administrator.');
+  const key = `forgot:${ip}`; const asked = recent(key);
+  if (asked.length >= 10) fail(429, 'Too many requests. Wait 15 minutes and try again.');
+  asked.push(Date.now());
+  const u = email ? get("SELECT * FROM users WHERE email = ? COLLATE NOCASE AND status = 'active'", email) : null;
+  if (u) setImmediate(() => { sendResetLink(u, { ip }).then(x => { if (!x.ok) console.error('Password link not sent:', x.error); }).catch(e => console.error('Password link failed:', e.message)); });
+  res.json({ ok: true, minutes: RESET_MINUTES });
+});
+const linkUser = (token) => resetUser(token) || fail(400, 'This link has expired or was already used. Ask for a new one on the sign-in page.');
+r.post('/auth/reset-check', (req, res) => { res.json({ email: linkUser(req.body.token).email }); });
+r.post('/auth/reset', (req, res) => {
+  const u = linkUser(req.body.token);
+  checkPassword(req.body.password);
+  usePasswordReset(u, String(req.body.password), req.ip || '');
   res.json({ ok: true });
 });
 

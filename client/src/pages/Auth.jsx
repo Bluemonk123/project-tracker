@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useApp } from '../context.jsx';
 import { Field, ErrorBox, Modal } from '../components/ui.jsx';
@@ -40,7 +40,8 @@ function Art({ appName }) {
 
 // Two-step sign-in: email first; then the password, or — for a new account — choosing one.
 export function Login() {
-  const { reload, appName } = useApp();
+  const { reload, appName, canReset } = useApp();
+  const [sent, setSent] = useState(false); // a reset link was asked for
   const [step, setStep] = useState('email'); // email | password | set_password
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -56,7 +57,8 @@ export function Login() {
     if (password !== password2) { setError(new Error('The two passwords are not the same.')); return undefined; }
     return run(async () => { await api.post('/auth/first-password', { email, password }); await reload(); });
   };
-  const back = () => { setStep('email'); setError(null); setPassword(''); setPassword2(''); };
+  const forgot = () => run(async () => { await api.post('/auth/forgot', { email }); setSent(true); });
+  const back = () => { setSent(false); setStep('email'); setError(null); setPassword(''); setPassword2(''); };
   return (
     <div className="auth">
       <Art appName={appName} />
@@ -80,7 +82,10 @@ export function Login() {
           <button className="btn primary" disabled={busy}>
             {busy ? 'Please wait…' : step === 'email' ? 'Continue' : step === 'password' ? 'Sign in' : 'Save password and sign in'}
           </button>
-          {step !== 'set_password' && <p className="small muted">Forgot your password? Contact your administrator.</p>}
+          {step === 'password' && canReset && (sent
+            ? <div className="info-box small" role="status">If <b>{email}</b> has an account, a link to set a new password is on its way. It works for 30 minutes. Check Spam too.</div>
+            : <button type="button" className="btn ghost" disabled={busy} onClick={forgot}>Forgot password? Email me a link</button>)}
+          {step !== 'set_password' && !canReset && <p className="small muted">Forgot your password? Contact your administrator.</p>}
           <button type="button" className="btn ghost tk-contact-link" onClick={() => setContact(true)}>Contact admin for access/issues</button>
         </form>
       </div>
@@ -117,6 +122,47 @@ export function FirstPassword() {
           <Field label="Repeat new password" htmlFor="npw2"><input id="npw2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} required minLength={8} /></Field>
           <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save password and continue'}</button>
           <button type="button" className="btn ghost" onClick={signOut}>Sign out</button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// Opened from the link in the "Reset your password" email: /reset-password#code
+export function ResetPassword() {
+  const { appName } = useApp();
+  const [token] = useState(() => location.hash.slice(1));
+  const [email, setEmail] = useState(null);
+  const [bad, setBad] = useState(false);
+  const [done, setDone] = useState(false);
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.post('/auth/reset-check', { token }).then(r => setEmail(r.email)).catch((e) => { setError(e); setBad(true); }); }, [token]);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (pw !== pw2) { setError(new Error('The two passwords are not the same.')); return; }
+    setBusy(true); setError(null);
+    try { await api.post('/auth/reset', { token, password: pw }); setDone(true); } catch (err) { setError(err); } finally { setBusy(false); }
+  };
+  const toSignIn = <a className="btn primary" href="/">Go to sign in</a>;
+  return (
+    <div className="auth">
+      <Art appName={appName} />
+      <div className="auth-form">
+        <form onSubmit={submit}>
+          <h2>{done ? 'Password changed' : 'Set a new password'}</h2>
+          <ErrorBox error={error} />
+          {bad && toSignIn}
+          {done && <><p className="small soft" style={{ margin: 0 }}>You were signed out on all devices. Sign in with your new password.</p>{toSignIn}</>}
+          {email && !done && <>
+            <div className="auth-email-chip"><span className="ellipsis">{email}</span></div>
+            <input type="email" autoComplete="username" value={email} readOnly hidden />
+            <Field label="New password" htmlFor="npw" hint="At least 8 characters."><input id="npw" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} autoFocus /></Field>
+            <Field label="Repeat new password" htmlFor="npw2"><input id="npw2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} required minLength={8} /></Field>
+            <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button>
+          </>}
         </form>
       </div>
     </div>

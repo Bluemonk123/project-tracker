@@ -6,6 +6,7 @@ import { need, fail, parseList, guardAdminRoles } from '../access.js';
 import { GLOBAL_PERMISSIONS, PROJECT_PERMISSIONS, TICKET_PERMISSIONS, TICKET_BOARD_KEYS, ALL_GLOBAL_KEYS, ALL_PROJECT_KEYS, ALL_TICKET_KEYS } from '../permissions.js';
 import { requireText, updateSet } from '../util.js';
 import { calendar, saveCalendar } from '../calendar.js';
+import { sendResetLink, isRealEmail, canEmailResets } from '../passwordReset.js';
 
 const r = Router();
 
@@ -36,7 +37,7 @@ r.get('/admin/users', (req, res) => {
     FROM users u
     ORDER BY u.status = 'locked', u.name`).map(u => {
       const ids = parseList(u.role_ids).map(Number);
-      return { ...u, role_ids: ids, role_names: ids.map(id => names.get(id)).filter(Boolean) };
+      return { ...u, can_email_reset: u.status === 'active' && canEmailResets() && isRealEmail(u.email), role_ids: ids, role_names: ids.map(id => names.get(id)).filter(Boolean) };
     }));
 });
 
@@ -118,6 +119,17 @@ r.patch('/admin/users/:id', (req, res) => {
     }
   });
   res.json({ ok: true });
+});
+
+// Email the person a link to set a new password (their current one keeps working until they use it)
+r.post('/admin/users/:id/reset-link', async (req, res) => {
+  need(req, 'admin.users');
+  const user = get('SELECT * FROM users WHERE id = ?', req.params.id) || fail(404, 'User not found.');
+  if (user.is_admin && !req.user.is_admin) fail(403, 'Only administrators can change administrator accounts.');
+  if (user.status !== 'active') fail(400, 'This account is locked. Unlock it first.');
+  const x = await sendResetLink(user, { byAdmin: req.user.id, ip: req.ip });
+  if (!x.ok) fail(400, `The link was not sent. ${x.error}`);
+  res.json({ ok: true, to: user.email });
 });
 
 r.delete('/admin/users/:id', (req, res) => {

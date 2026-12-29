@@ -143,25 +143,40 @@ export function Popover({ trigger, children, align = 'right' }) {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
   }, [open]);
-  // Open upwards when there is no room below (inside a scrolling table or near the bottom of the window).
+  // Placed against the window, so a scrolling table or panel around the button cannot cut it off: below the button,
+  // or above it when there is more room there; taller menus scroll. It follows the button when the page scrolls.
   const pop = useRef(null);
-  const [up, setUp] = useState(false);
   useLayoutEffect(() => {
-    if (!open) { setUp(false); return; }
-    const el = pop.current;
-    if (!el) return;
-    let limit = window.innerHeight;
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-      const st = getComputedStyle(p);
-      if (/(auto|scroll|hidden)/.test(st.overflow + st.overflowX + st.overflowY)) { limit = Math.min(limit, p.getBoundingClientRect().bottom); break; }
-    }
-    const r = el.getBoundingClientRect();
-    if (r.bottom > limit - 4 && ref.current.getBoundingClientRect().top - r.height > 8) setUp(true);
-  }, [open]);
+    if (!open) return undefined;
+    const el = pop.current; const st = el.style;
+    const place = () => {
+      if (!ref.current) return;
+      const b = ref.current.getBoundingClientRect();
+      if (b.bottom < 0 || b.top > window.innerHeight) { setOpen(false); return; }
+      st.maxHeight = ''; st.overflowY = '';
+      const w = el.offsetWidth; const h = el.offsetHeight;
+      const below = window.innerHeight - b.bottom - 12; const above = b.top - 12;
+      const up = h > below && above > below;
+      const height = Math.min(h, Math.max(120, up ? above : below));
+      if (h > height) { st.maxHeight = `${height}px`; st.overflowY = 'auto'; }
+      const top = up ? b.top - 4 - height : b.bottom + 4;
+      const left = Math.max(8, Math.min(align === 'left' ? b.left : b.right - w, window.innerWidth - w - 8));
+      st.top = `${top}px`; st.left = `${left}px`;
+      // inside a moved parent "fixed" is measured from that parent: correct the difference
+      const r = el.getBoundingClientRect();
+      st.top = `${top + top - r.top}px`; st.left = `${left + left - r.left}px`;
+    };
+    st.position = 'fixed'; st.right = 'auto'; st.bottom = 'auto';
+    place();
+    const onScroll = (e) => { if (!(e.target instanceof Node && el.contains(e.target))) place(); };
+    const ro = new ResizeObserver(place); ro.observe(el); // its content can change while open (a search list)
+    window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', place);
+    return () => { ro.disconnect(); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', place); };
+  }, [open, align]);
   return (
     <span className="popover-wrap" ref={ref}>
       {trigger({ open, toggle: () => setOpen(o => !o) })}
-      {open && <div ref={pop} className={`popover ${align}${up ? ' up' : ''}`} onClick={(e) => { if (e.target.closest('.menu-item') && !e.target.closest('.menu-item.check')) setOpen(false); }}>{children}</div>}
+      {open && <div ref={pop} className={`popover ${align}`} onClick={(e) => { if (e.target.closest('.menu-item') && !e.target.closest('.menu-item.check')) setOpen(false); }}>{children}</div>}
     </span>
   );
 }

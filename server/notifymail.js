@@ -3,7 +3,7 @@
 // each person go out as ONE email (so a burst of changes is one message, not five). Runs from a short timer after
 // each notification and from the scheduled jobs (/api/cron), so nothing is lost when the server sleeps.
 // Off when: outgoing email is not set up, the administrator switched it off, or the person turned it off.
-import { get, all, run, getSetting } from './db.js';
+import { get, all, run, getSetting, setSetting } from './db.js';
 import { mailEnabled, sendMail } from './mailer.js';
 
 // Ticket updates to the person who raised the ticket already get their own email (tickets.js), so no copy.
@@ -19,6 +19,16 @@ export function rememberOrigin(req) {
   if (host && !/^(localhost|127\.|\[::1\])/.test(host)) origin = `${req.protocol}://${host}`;
   else if (host && !origin) origin = `${req.protocol}://${host}`;
 }
+// Password links are only ever built from the setting or from an address an administrator used while signed in (kept, so
+// it survives a restart). Never from the request that asks for the link: its address can be forged.
+export function rememberAdminOrigin(req) {
+  const host = req.get('host');
+  if (!req.user?.is_admin || !host) return;
+  const url = `${req.protocol}://${host}`; const saved = getSetting('admin_site_url', '');
+  const local = /^(localhost|127\.|\[::1\])/.test(host);
+  if (url !== saved && (!local || !saved)) setSetting('admin_site_url', url);
+}
+export const resetSiteUrl = () => (getSetting('site_url', '') || getSetting('admin_site_url', '') || '').replace(/\/+$/, '');
 export const siteUrl = () => (getSetting('site_url', '') || origin || '').replace(/\/+$/, '');
 
 export function wantsEmail(userId, reason) {

@@ -71,10 +71,34 @@ function UserModal({ user, onClose, onSaved }) {
   );
 }
 
+// Forgotten password: email a link (the person chooses the password), or set a temporary one
+function ResetPasswordModal({ user, onClose, onSaved }) {
+  const [pw, setPw] = useState('');
+  const [busy, run] = useAsync();
+  const gen = () => { const a = crypto.getRandomValues(new Uint32Array(10)); const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; setPw([...a].map(x => c[x % c.length]).join('')); };
+  const link = async () => { if (await run(() => api.post(`/admin/users/${user.id}/reset-link`, {}), `Link sent to ${user.email}`)) onClose(); };
+  const save = async () => { if (await run(() => api.patch(`/admin/users/${user.id}`, { password: pw }), 'Password set. They were signed out.')) { onSaved(); onClose(); } };
+  return (
+    <Modal title={`Reset password: ${user.name}`} onClose={onClose} onSubmit={save} footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button className={`btn${user.can_email_reset ? '' : ' primary'}`} disabled={busy || pw.length < 8}>Set this password</button></>}>
+      {user.can_email_reset ? (
+        <div className="pw-reset-opt">
+          <b>Email a link (recommended)</b>
+          <p className="small soft">{user.name} gets a link at <b>{user.email}</b> and chooses a new password. It works once, for 30 minutes.</p>
+          <button type="button" className="btn primary" disabled={busy} onClick={link}><Icon name="mail" size={15} />Email reset link</button>
+        </div>
+      ) : <p className="small soft" style={{ marginTop: 0 }}>A link cannot be emailed to {user.email}, so set a temporary password.</p>}
+      <Field label={user.can_email_reset ? 'Or set a temporary password' : 'Temporary password'} hint="At least 8 characters. They are signed out now and choose their own password when they next sign in: ask them to do it right away.">
+        <div className="row"><input type="text" value={pw} onChange={(e) => setPw(e.target.value)} minLength={8} autoComplete="off" /><button type="button" className="btn" onClick={gen}>Generate</button></div>
+      </Field>
+    </Modal>
+  );
+}
+
 function Users() {
   const { user: me, reloadMeta } = useApp();
   const { data, error, loading, reload } = useLoad(() => api.get('/admin/users'), []);
   const [modal, setModal] = useState(null);
+  const [resetFor, setResetFor] = useState(null);
   const [q, setQ] = useState('');
   const [, run] = useAsync();
   const refresh = () => { reload(); reloadMeta(); };
@@ -105,6 +129,7 @@ function Users() {
                 <td className="num">
                   <MoreMenu>
                     <button className="menu-item" onClick={() => setModal({ user: u })}><Icon name="edit" size={16} />Edit</button>
+                    {u.id !== me.id && <button className="menu-item" onClick={() => setResetFor(u)}><Icon name="key" size={16} />Reset password</button>}
                     {u.id !== me.id && <button className="menu-item" onClick={async () => { await run(() => api.patch(`/admin/users/${u.id}`, { status: u.status === 'locked' ? 'active' : 'locked' }), u.status === 'locked' ? 'User unlocked' : 'User locked and signed out'); refresh(); }}>
                       <Icon name="shield" size={16} />{u.status === 'locked' ? 'Unlock' : 'Lock (block sign-in)'}</button>}
                     {u.id !== me.id && <button className="menu-item danger" onClick={async () => {
@@ -117,6 +142,7 @@ function Users() {
           </tbody>
         </table>
       </div>
+      {resetFor && <ResetPasswordModal user={resetFor} onClose={() => setResetFor(null)} onSaved={refresh} />}
       {modal && <UserModal user={modal.user} onClose={() => setModal(null)} onSaved={refresh} />}
     </>
   );
